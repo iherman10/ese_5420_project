@@ -24,7 +24,7 @@
 % Draft marker for anything not yet decided or run; remove before the final.
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
 
-\title{Calibrated Admission-Time Prediction of Prolonged Length of Stay in New York Hospitals}
+\title{Is Admission-Time Risk of a Prolonged Hospital Stay Equally Well Calibrated Across Payers and Races?}
 
 \author{%
   Isaac Herman \\
@@ -37,30 +37,29 @@
 \maketitle
 
 \begin{abstract}
-  Hospitals plan beds and discharges around how long patients will stay, but
-  for an unplanned admission the length of stay is unknown on arrival. We ask
-  how well standard regression and tree-based models
-  \todo{add ``and neural network'' if the MLP is run} can predict, from
-  information available near
-  admission, whether an unplanned admission will last more than seven days,
-  and whether the predicted probabilities are equally reliable across payers
-  and racial groups. From New York's public SPARCS inpatient discharge records
-  for 2023--24 we build a cohort of 3{,}192{,}140 emergency, urgent and trauma
-  admissions, 23.1\% of which last more than seven days, and draw a random
-  sample of 500{,}000. Models use 17 categorical features and exclude fields
-  recorded only at discharge, such as severity scores, diagnosis-related
-  groups, procedures and charges. We compare an unpenalized logistic
-  regression baseline with lasso logistic regression, a pruned decision tree
-  and gradient-boosted trees \todo{random forest and MLP, if run}. Each is
-  tuned by stratified 5-fold cross-validation, recalibrated with Platt scaling
-  and isotonic regression on a held-out set, and scored once on a
-  100{,}000-stay test set by AUC, Brier score and calibration, overall and by
-  payer and race. In cross-validation the baseline reaches an AUC of
-  $0.773 \pm 0.002$ (mean $\pm$ SD over folds) and a Brier score of 0.145. The
-  lasso ties it, and the decision tree is lower, at an AUC of 0.760.
-  \todo{gradient-boosted trees' cross-validated AUC after the 5-fold refit}
-  \todo{test-set AUC and Brier with bootstrap intervals for the best model;
-  effect of recalibration; calibration gap, or none, by payer and race}
+  Hospitals plan beds around how many patients will stay long, and a planner
+  who adds up predicted risks needs those risks to be right for every group of
+  patients, not just on average. We ask whether admission-time predictions of
+  a stay longer than seven days are equally well calibrated for Medicaid and
+  commercially insured patients and for Black and White patients. From New
+  York's public SPARCS discharge records for 2023--24 we build a cohort of
+  3{,}192{,}140 unplanned admissions (23.1\% long) and sample 500{,}000. We
+  fit an unpenalized logistic regression baseline, lasso logistic regression,
+  a pruned decision tree and gradient-boosted trees (XGBoost) by 5-fold
+  cross-validation, recalibrate each on a held-out set, and score them once on
+  100{,}000 test stays, with the fairness statistics and bootstrap design fixed
+  before the test set was opened. XGBoost ranks stays best (AUC 0.789, 95\%
+  interval 0.786--0.793; 0.016 above the baseline). After Platt scaling its
+  calibration gap, the observed long-stay rate minus the mean predicted risk,
+  is under 0.4 percentage points in every payer and race group; the
+  pre-registered Medicaid~$-$~commercial difference is $+0.6$ points
+  ($-0.01$ to $+1.2$) and the Black~$-$~White difference $-0.01$ points
+  ($-0.6$ to $+0.6$). The decision tree, by contrast, underpredicts Medicaid and
+  Black patients by 1.4--1.6 points relative to commercial and White patients
+  even after recalibration, which one pooled recalibration map cannot remove.
+  Trained on 2023 stays, XGBoost loses under 0.01 AUC on 2024 stays.
+  Without the discharge-coded diagnosis the baseline's AUC falls from 0.773 to
+  0.648, which bounds what is achievable at admission.
 \end{abstract}
 
 % Main text goes here (6-page limit; acknowledgements, references and
@@ -68,69 +67,51 @@
 
 \section{Introduction}
 
-Length of stay (LOS) is one of the main measures of how a hospital uses its
-beds and staff, and of how patients flow through its units
-\citep{stone2022}. It also drives cost, since costs rise directly with each
-additional day \citep{jain2024}. For these reasons LOS prediction has been
-proposed as a tool for capacity planning, resource allocation and cost control
-\citep{stone2022,jain2024,zeleke2023}. The difficulty is that LOS is usually
-unknown when a patient is admitted \citep{jain2024}. This is most acute for
-unplanned admissions, which arrive through the emergency department or at
-short notice rather than on a schedule. We ask how well a stay of more than
-seven days can be predicted for an unplanned admission, using only
-information available near admission, and whether the predicted
-probabilities are equally reliable for patients with different payers and of
-different races.
+Length of stay (LOS) drives how a hospital uses its beds and staff and what a
+stay costs \citep{stone2022,jain2024}, so LOS prediction has been proposed for
+capacity planning and resource allocation \citep{stone2022,jain2024,zeleke2023}.
+For unplanned admissions, which arrive through the emergency department or at
+short notice, LOS is unknown on arrival \citep{jain2024}. A planner who adds
+up predicted risks to estimate how many long stays to expect needs the
+probabilities themselves to be right, that is, calibrated, and not only a
+model that ranks patients well.
 
-A model meant for planning may only use what is known when the plan is made.
-Administrative discharge records contain fields that are filled in at the end
-of the stay, such as the patient's discharge destination \citep{sparcs}.
-Using such fields is a form of data leakage: the model would report
-performance it could not deliver at admission.
-Earlier work on the same New York SPARCS data predicted LOS from all
-remaining fields, including patient disposition, the diagnosis-related group
-and its severity subclass, and found these among the most useful predictors
-\citep{jain2024}. We exclude them. The principal diagnosis is also coded at
-discharge, and we keep it as a stand-in for the diagnosis known at admission;
-admission and discharge diagnoses differ substantially for about one in eight
-patients admitted through the emergency department, and those patients stay
-longer \citep{hautz2019}, so our results may be somewhat optimistic for a
-model deployed on the day of admission. For comparison, gradient boosting on
-triage data alone reached an AUC of 0.754 for stays of six days or more, with
-logistic regression close behind at 0.752 \citep{zeleke2023}, and deep
-learning on the full electronic health record reached 0.80--0.81 at
-admission for stays of at least seven days \citep{rajkomar2018}. Most
-published LOS models are built for one disease, patient group or hospital
-\citep{stone2022}; our data cover unplanned admissions across New York State.
+Calibration on average can hide miscalibration within groups. In an audit of
+hospital readmission models on statewide discharge data, calibration was
+better for White than for Black patients and for higher- than for
+lower-income patients \citep{wang2024}. If one group's risks are
+systematically too low, its needs will be under-planned. We therefore judge
+fairness by calibration within groups rather than by equal error rates,
+because the two cannot both hold when groups' base rates differ
+\citep{kleinberg2017}, as they do here. Recalibration methods such as Platt
+scaling and isotonic regression fix a model's calibration overall, but they
+apply one map to every patient, so they cannot remove a gap specific to one
+group.
 
-AUC measures only how well a model ranks patients. A planner who adds up
-predicted risks to estimate how many long stays to expect needs the
-probabilities themselves to be right, that is, calibrated. A model that ranks
-well is not necessarily calibrated, but its probabilities can be corrected
-after training with standard methods such as Platt scaling and isotonic
-regression. Calibration
-can also differ between groups. In an audit of hospital readmission models
-on statewide discharge data, calibration was better for White than for Black
-patients and for higher- than for lower-income patients \citep{wang2024}. If
-risks are systematically too low for one group, that group's needs will be
-under-planned. We therefore judge fairness by calibration within groups
-rather than by equal error rates, because the two cannot both hold when the
-groups' base rates differ \citep{kleinberg2017}.
+Our question is whether admission-time predictions of a stay longer than seven
+days are equally well calibrated across payers (Medicaid versus commercial
+insurance) and races (Black versus White). The model comparison is the setup:
+we need a well-ranking, well-calibrated model before asking whether its
+calibration holds within groups. A model meant for planning may only use what
+is known at admission, so we exclude fields filled in at discharge, which
+earlier work on the same data used \citep{jain2024}. We keep the principal
+diagnosis, coded at discharge, as a stand-in for the working diagnosis at
+admission; the two differ substantially for about one in eight emergency
+patients \citep{hautz2019}, and we measure how much the model relies on it.
 
-We compare an unpenalized logistic regression baseline with lasso logistic
-regression, a pruned decision tree and gradient-boosted trees
-\todo{random forest and MLP, if run}, all trained on the
-same features and cross-validation folds. Our contributions are:
+Our contributions are:
 \begin{itemize}
-  \item an admission-time cohort of 3.19 million unplanned stays from public
-        SPARCS data for 2023--24, with every excluded field and the reason
-        for its exclusion documented;
-  \item a comparison of these models under one protocol on AUC, Brier score
-        and calibration, with error bars;
-  \item a comparison of Platt scaling and isotonic regression for every
-        model on a held-out test set \todo{results};
-  \item AUC and calibration by payer and race on the test set, reported
-        whether or not a gap appears \todo{results}.
+  \item a calibration-by-group audit of admission-time LOS models on
+        3.19 million unplanned stays from public SPARCS data, with the
+        fairness statistic, contrasts and bootstrap fixed before the test set
+        was opened;
+  \item evidence that the best model (XGBoost) is calibrated within 0.4
+        percentage points in every payer and race group after Platt scaling,
+        while a pruned decision tree is not, even after recalibration;
+  \item a comparison of four course models under one protocol on AUC, Brier
+        score and calibration, with paired bootstrap intervals;
+  \item two robustness checks: removing the discharge-coded diagnosis
+        features, and training on 2023 stays and scoring 2024 stays.
 \end{itemize}
 
 \section{Data}
