@@ -159,119 +159,86 @@ principal procedure.
 \label{sec:methods}
 
 Every model receives the same one-hot features and outputs a predicted
-probability that the stay will be long. Hyperparameters are chosen by the
-highest mean AUC over the same five cross-validation folds of the training set
-(Section~\ref{sec:setup}), and the chosen
-model is then refit on the whole training set.
+probability of a long stay. Hyperparameters are chosen by the highest mean AUC
+over the same five cross-validation folds (Section~\ref{sec:setup}), and the
+chosen model is refit on the whole training set.
 
-\paragraph{Baseline.}
-The baseline is unpenalized logistic regression. It has no hyperparameters,
-so cross-validation only estimates its performance. Logistic regression is a
-demanding baseline here: on triage data it came within 0.002 AUC of gradient
-boosting \citep{zeleke2023}.
-
-\paragraph{Penalized logistic regression.}
-Ridge, lasso and elastic net add a penalty on the size of the coefficients,
-which can reduce variance when there are many columns. We tune them as one
-family over the penalty type (ridge, an equal mix, or lasso) and the inverse
-penalty strength $C$, on 11 log-spaced values from $10^{-5}$ to 1. All three
-do best at $C = 1$, the weakest penalty, and tie in AUC to four decimal places,
-so the final model is the lasso with $C = 1$. With about 288{,}000 stays in
-each fold's training part and at most 632 columns, there is little variance
-for a penalty to remove.
-
-\paragraph{Decision tree.}
-A single classification tree splits the stays into leaves and predicts the
-share of long stays in each leaf. Grown without limits, it fits the training
-data almost perfectly and generalizes poorly (cross-validated AUC about
-0.62). We therefore tune the cost-complexity pruning parameter $\alpha$, which
-removes splits that do not reduce error by at least $\alpha$ per leaf, over
-$\{0, 10^{-5}, 3{\times}10^{-5}, 10^{-4}, 3{\times}10^{-4}\}$, and the minimum
-number of stays per leaf, from 1 to 800. The final tree uses $\alpha =
-10^{-5}$ and at least 25 stays per leaf, giving 697 leaves.
-
-\paragraph{Gradient-boosted trees.}
-Gradient boosting builds an ensemble of trees one at a time, each new tree
-fitted to the errors of the ones before it. We use XGBoost with a learning rate
-of 0.1 and tune the depth of each tree (4, 6 or 8), the minimum weight a leaf
-may hold (1 or 10), and the share of stays and of columns each tree sees (0.8
-or 1). For each setting we track the validation AUC after every tree, up to
-2{,}000, and choose the number of trees from the curve averaged over folds.
-The final model uses depth 6, minimum leaf weight 1, a share of 0.8 and 1{,}198
-trees. \todo{provisional: this sits at the low end of the grid for leaf weight
-and share, so decide whether to extend the grid before the 5-fold refit}
-
-\paragraph{Further models.}
-\todo{random forest (and an MLP, if run): what is tuned and the final model}
+\paragraph{Models.}
+The \emph{baseline} is unpenalized logistic regression, a demanding baseline:
+on triage data it came within 0.002 AUC of gradient boosting
+\citep{zeleke2023}. \emph{Penalized logistic regression} is tuned over the
+penalty (ridge, an equal mix, or lasso) and the inverse strength $C$ on 11
+log-spaced values from $10^{-5}$ to 1; all three do best at $C = 1$, the
+weakest penalty, and tie to four decimal places, so we keep the lasso. With
+about 288{,}000 stays per fold and at most 632 columns, there is little
+variance for a penalty to remove. The \emph{decision tree} is tuned over the
+cost-complexity pruning parameter $\alpha \in \{0, 10^{-5},
+3{\times}10^{-5}, 10^{-4}, 3{\times}10^{-4}\}$ and the minimum stays per leaf
+(1 to 800); the final tree has $\alpha = 10^{-5}$, at least 25 stays per leaf
+and 697 leaves. \emph{Gradient-boosted trees} (XGBoost, learning rate 0.1)
+are tuned over tree depth (4, 6, 8), minimum leaf weight (1, 10) and the
+share of stays and columns each tree sees (0.8, 1), with the number of trees,
+up to 2{,}000, chosen from the fold-averaged validation curve. The final model
+has depth 6, minimum leaf weight 1, share 0.8 and 1{,}198 trees. Leaf weight
+and share sit at the low end of the grid, but all 12 settings lie within
+0.0023 of each other in CV AUC, so we did not extend it.
 
 \paragraph{Recalibration.}
-A model can rank stays well and still be systematically off in its
-probabilities, for example predicting 30\% for a group of stays of which 40\%
-turn out long. Recalibration corrects this after training by learning a map
-from the model's raw prediction to the share of stays that are actually long.
-The map is fitted on the recalibration set, which the model never saw during
-training. We fit two kinds of map for every model. Platt scaling fits a
-smooth S-shaped curve with only two parameters, so it can shift and stretch
-the predictions but not fix an irregular distortion; in exchange it needs
-little data. Isotonic regression fits a step function: it groups stays with
-similar raw predictions and gives each group its observed share of long
-stays, requiring only that higher raw predictions never map to lower
-corrected ones. It can fix any distortion of that kind but needs more data;
-our recalibration set has 40{,}000 stays.
-Because Platt scaling preserves the order of the predictions, it leaves AUC
-unchanged. Isotonic regression can change AUC slightly, because stays that
-land on the same step become tied.
+A model can rank well and still be systematically off in its probabilities.
+Recalibration learns a map from the raw prediction to the observed share of
+long stays, fitted on the recalibration set, which no model saw in training.
+Platt scaling fits a two-parameter logistic curve on the log-odds of the raw
+prediction; it preserves the order of predictions and so leaves AUC unchanged.
+Isotonic regression fits a non-decreasing step function; it can correct any
+monotone distortion but creates ties that can move AUC slightly. Both maps are
+pooled: one map for every patient, so neither can remove a gap specific to one
+group.
 
 \section{Experimental setup}
 \label{sec:setup}
 
-\paragraph{Validation.}
-All tuning and model comparison before the final test uses stratified 5-fold
-cross-validation on the 360{,}000-stay training set, with the same folds for
-every model. Within each fold, everything learned from data, including the
-one-hot encoder, is fitted on the fold's training part only, and the model is
-scored on the held-out part. Each
-model's out-of-fold predictions, one for every training stay, are kept for
-cross-validated plots. All random steps use a single fixed seed.
+\paragraph{Validation and metrics.}
+Tuning uses stratified 5-fold cross-validation on the training set with the
+same folds for every model; the encoder and everything else learned from data
+is fitted on each fold's training part only. We report AUC, the Brier score
+(predicting the base rate for every stay scores about 0.177), and calibration
+curves over ten bins at the deciles of predicted risk. Cross-validated results
+are the mean $\pm$ SD over folds. For context only, we report precision and
+recall when stays are flagged at a risk of 0.2306, the training base rate.
 
-\paragraph{Metrics.}
-AUC measures how well a model ranks
-long stays above short ones. The Brier score is the mean squared difference
-between the predicted probability and the outcome, so it rewards
-probabilities that are both well ranked and well calibrated; predicting the
-base rate of 23.1\% for every stay scores about 0.177. Calibration curves show
-predicted against observed rates of long stays in ten equal-sized bins of
-predicted risk. Hyperparameters are chosen on AUC alone. This combination
-follows prior work: \citet{rajkomar2018} report AUC as their headline metric,
-and \citet{zeleke2023} report AUC alongside the Brier score and calibration
-plots. For context we also report precision and recall when a stay is flagged
-at a predicted risk of 0.2306, the training set's rate of long stays, which
-flags any stay rated riskier than average.
-
-\paragraph{Error bars.}
-Cross-validated results are reported as the mean $\pm$ standard deviation
-over the five folds. Because the folds share most of their training data,
-this describes variation between splits of one training set, not the
-uncertainty of a new sample. On the test set we plan a paired bootstrap:
-resample the 100{,}000 test stays with replacement, score every model on the
-same resample, and repeat 1{,}000 times, as \citet{rajkomar2018} do, to obtain
-95\% intervals for each model's AUC and Brier score and for its difference from
-the baseline. A difference whose interval includes zero is treated as a tie.
-\todo{confirm the bootstrap design in a note before the test set is opened}
-
-\paragraph{Test protocol.}
-The test set is used once, after every model has been tuned, refit and
-recalibrated. Each model's raw, Platt-scaled and isotonic predictions are
-scored on the same 100{,}000 stays. Precision and recall on the test set use
-recalibrated predictions \todo{Platt or isotonic}.
-
-\paragraph{Fairness evaluation.}
-Fairness is evaluated at the end, on the test set, using the recalibrated
-models; it plays no part in training or model selection. We report AUC, Brier score and calibration curves by primary payer (Medicaid;
-commercial, meaning private insurance or Blue Cross/Blue Shield; and Medicare
-for context) and by race (White, Black/African American and Other Race).
-Intervals come from the same bootstrap,
-resampling within each group.
+\paragraph{Pre-registered test protocol.}
+Before the test set was opened we recorded, in dated notes in the code
+repository, every statistic below and the rules for interpreting it. The test
+set is then used once: each model's raw, Platt and isotonic predictions are
+scored on the same 100{,}000 stays.
+\begin{itemize}
+  \item \textbf{Bootstrap.} Resample the test stays with replacement, score
+        every model on the same resample, and repeat 1{,}000 times, as
+        \citet{rajkomar2018} do. We report 95\% percentile intervals for AUC,
+        Brier and each model's difference from the baseline; a difference whose
+        interval includes zero is a tie. Group statistics resample within each
+        group.
+  \item \textbf{Recalibrator.} Both maps are reported, and Platt is the
+        headline for precision, recall and fairness. It was chosen because the
+        out-of-fold predictions were already calibrated to within 0.6
+        percentage points in every decile, leaving little for isotonic's
+        flexibility to fix.
+  \item \textbf{Recommended model.} The model with the best test AUC, unless a
+        simpler one (in the order baseline, lasso, tree, XGBoost) ties with it.
+  \item \textbf{Fairness statistic.} For each group, the calibration gap: the
+        observed long-stay rate minus the mean predicted risk, so a positive
+        gap means the group's risk is underpredicted. Groups are primary payer
+        (Medicaid; commercial, meaning private insurance or Blue Cross/Blue
+        Shield; Medicare) and race (White, Black/African American, Other
+        Race). The two confirmatory contrasts are the Medicaid gap minus the
+        commercial gap and the Black gap minus the White gap; AUC and Brier by
+        group are exploratory.
+  \item \textbf{Robustness.} (i) The baseline in cross-validation without the
+        three discharge-coded diagnosis features. (ii) The baseline and XGBoost
+        refit on 2023 training stays with their chosen settings, recalibrated
+        on 2023 recalibration stays, and scored on 2024 test stays; the
+        headline is the change from the 2023 to the 2024 test stays.
+\end{itemize}
 
 \section{Preliminary results}
 \label{sec:results}
