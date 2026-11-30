@@ -117,92 +117,43 @@ Our contributions are:
 \section{Data}
 \label{sec:data}
 
-\paragraph{Source.}
-We use the New York State Department of Health's (NYSDOH) SPARCS \emph{Hospital
-Inpatient Discharges (De-Identified)} files for 2023 and 2024
-\citep{sparcs}, published on Health Data NY.
-Each row is one completed stay. There is no patient identifier, so repeat
-stays by the same person cannot be linked. To protect privacy, age is given in
-five bands, the patient's ZIP code is cut to three digits, and race has four
-categories, with ``Other Race'' including Native American and Asian/Pacific
-Islander patients \citep{sparcs}. The two years have
-2{,}125{,}754 and 2{,}196{,}737 stays with the same 33 columns, 4{,}322{,}491
-stays in all.
+\paragraph{Source and cohort.}
+We use the NYSDOH SPARCS \emph{Hospital Inpatient Discharges
+(De-Identified)} files for 2023 and 2024 \citep{sparcs}, 4{,}322{,}491 stays
+in all. Each row is one stay; there is no patient identifier, age is given in
+five bands, ZIP code is cut to three digits, and race has four categories, with
+``Other Race'' including Native American and Asian/Pacific Islander patients.
+We keep emergency, urgent and trauma admissions and drop newborns, records
+whose facility was blanked for confidentiality (a deployed model would know
+its hospital), and the publisher's rehabilitation and life-support facilities
+\citep{sparcs}. Patients who died stay in, since death is not known at
+admission. This leaves 3{,}192{,}140 stays.
 
-\paragraph{Cohort.}
-We keep emergency, urgent and trauma admissions, dropping elective
-admissions, whose length is largely planned in advance. We also drop
-newborns, whose stays follow a different pattern; records whose hospital,
-county and region were blanked for confidentiality
-\citep{sparcs}, since these are among our features and a model
-used in practice would always know them; and the publisher's list of facilities that mainly provide
-rehabilitation or life support \citep{sparcs}. Patients who died
-in hospital stay in the cohort, because dropping them would condition on
-something not known at admission. This leaves 3{,}192{,}140 stays.
-
-\paragraph{Outcome.}
-SPARCS records length of stay as the discharge date minus the admission date,
-plus one, and groups stays of 120 days or more as ``120+''
-\citep{sparcs}. The outcome is $y = 1$ when the recorded length
-of stay is 8 or more, that is, when the patient is discharged at least seven
-days after admission. This matches the ``at least 7 days'' target of
-\citet{rajkomar2018}, where 23.9\% of stays qualified. In our cohort 23.09\%
-of stays are long.
-
-\paragraph{Sample and split.}
-We draw a simple random sample of 500{,}000 stays from the cohort, which keeps
-the slower models practical while leaving the payer and race groups large.
-The sample is split, stratified on $y$, into a training set of 360{,}000 stays
-(72\%), a recalibration set of 40{,}000 (8\%) and a test set of 100{,}000
-(20\%). The training set is used for fitting and cross-validation, the
-recalibration set only for fitting the recalibration maps, and the test set
-once, at the end, on the same rows for every model. Every random step uses the
-same seed. We split at random rather than by time because the stays carry no
-dates within the year.
+\paragraph{Outcome, sample and split.}
+The outcome is $y = 1$ when the recorded length of stay is 8 days or more,
+that is, discharge at least seven days after admission, matching
+\citet{rajkomar2018}; 23.1\% of stays are long. We draw a random sample of
+500{,}000 stays and split it, stratified on $y$, into training (360{,}000),
+recalibration (40{,}000) and test (100{,}000) sets. Training is used for
+fitting and cross-validation, the recalibration set only for the
+recalibration maps, and the test set once, at the end, on the same rows for
+every model.
 
 \paragraph{Features.}
-Each model uses the same 17 categorical features: age band, gender, race,
-ethnicity, three-digit patient ZIP code, primary, secondary and tertiary
-payer, admission type, whether the bill includes an emergency-department
-charge \citep{sparcs}, facility, the facility's county and
-health service area, discharge year, and three descriptions of the diagnosis:
-the principal diagnosis category (AHRQ CCSR), the major diagnostic category
-and the medical-or-surgical flag. Those last three are coded at discharge and
-stand in for the diagnosis known at admission, as discussed in the
-introduction. Each feature is one-hot encoded. Levels with fewer than 100
-training stays are pooled into an ``other'' level, as are levels first seen
-outside the training data, and a blank ZIP code or payer becomes its own
-``unknown'' level. This gives 632 columns; the unpenalized baseline drops one
-level per feature, leaving 615. The encoder is refit within each
-cross-validation fold.
-
-\paragraph{Excluded fields.}
-A field is used only if it is known, at least approximately, near admission;
-any other field is a form of leakage. We therefore exclude
-total charges and total costs, which grow with every day of the stay (even
-\citet{jain2024} drop them for this reason), and patient disposition, the
-patient's destination or status at discharge, such as home, a skilled nursing
-home, or death \citep{sparcs}.
-We also exclude the diagnosis-related group, its severity-of-illness and
-risk-of-mortality subclasses, and the principal procedure. All of these
-describe the stay as it unfolded, including complications and procedures that
-happened after admission. Birth weight is
-almost always blank once newborns are removed.
-
-\paragraph{Comparison with prior work.}
-Our features combine demographic and administrative fields with coded clinical
-information: the principal diagnosis, its body system and whether the stay
-was medical or surgical. They lack the bedside information, such as triage
-assessments or laboratory results, that some studies draw on. \citet{zeleke2023} use only
-information collected at emergency-department triage, including mode of
-arrival, triage risk category, chief complaint and admitting specialty, none of
-which SPARCS records. \citet{rajkomar2018} use the entire electronic health
-record up to the time of prediction, including laboratory results, vital signs
-and clinical notes. \citet{jain2024} use the same SPARCS source but keep
-disposition, the diagnosis-related group and its severity, and principal
-procedure. Our features do include age, sex and primary diagnosis, the
-predictors that appear most often across the length-of-stay literature
-\citep{stone2022}.
+Every model uses the same 17 categorical features: age band, gender, race,
+ethnicity, patient ZIP, primary, secondary and tertiary payer, admission type,
+emergency-department indicator, facility, county, health service area,
+discharge year, and the principal diagnosis category (AHRQ CCSR), major
+diagnostic category and medical-or-surgical flag. The last three are coded at
+discharge and stand in for the working diagnosis at admission;
+Section~\ref{sec:results} measures how much the models rely on them. Each
+feature is one-hot encoded, with levels seen in fewer than 100 training stays
+pooled into ``other'' and blanks as their own level, giving 632 columns (615
+for the baseline, which drops a reference level). The encoder is refit within
+each cross-validation fold. We exclude every field that describes the stay as
+it unfolded: total charges and costs, discharge disposition, the
+diagnosis-related group with its severity and mortality subclasses, and the
+principal procedure.
 
 \section{Methods}
 \label{sec:methods}
