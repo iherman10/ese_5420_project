@@ -267,6 +267,29 @@ print(f"Cohort: {len(cohort):,} stays, {cohort['y'].mean():.2%} long")
 print(cohort["discharge_year"].value_counts().to_string())
 
 # %% [markdown]
+# ### Long-stay rate by fairness group
+#
+# Do the payer and race groups we check for fairness have different base rates?
+# Calibration within groups and equal error rates can't both hold when they do,
+# so the paper cites these rates. They come from the whole cohort, with the same
+# groups as the test-set fairness check (`common.GROUPS`).
+
+# %%
+for column, groups in common.GROUPS.items():
+    rates = pd.DataFrame(
+        {
+            group: {
+                "stays": cohort[column].isin(levels).sum(),
+                "long_stay_rate": cohort.loc[cohort[column].isin(levels), "y"].mean(),
+            }
+            for group, levels in groups.items()
+        }
+    ).T
+    rates["stays"] = rates["stays"].astype(int)
+    print(rates.round(4).to_string())
+    print()
+
+# %% [markdown]
 # ### Draw the sample
 #
 # To keep the slower models practical to train, all models use one simple random
