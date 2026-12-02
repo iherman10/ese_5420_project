@@ -162,35 +162,61 @@ leakage.
 \section{Methods}
 \label{sec:methods}
 
-Every model receives the same one-hot features and outputs a predicted
-probability of a long stay. Hyperparameters are chosen by the highest mean AUC
+Every model receives the same 17 features, one-hot encoded, and outputs a
+predicted probability of a long stay. Hyperparameters are chosen by the highest mean AUC
 over the same five cross-validation folds (Section~\ref{sec:setup}), and the
 chosen model is refit on the whole training set.
 
 \paragraph{Models.}
-The \emph{baseline} is unpenalized logistic regression, a demanding baseline:
-on triage data it came within 0.002 AUC of gradient boosting
-\citep{zeleke2023}. \emph{Penalized logistic regression} is tuned over the
-penalty (ridge, an equal mix, or lasso) and the inverse strength $C$ on 11
-log-spaced values from $10^{-5}$ to 1; all three do best at $C = 1$, the
-weakest penalty, and tie to four decimal places, so we keep the lasso. With
-about 288{,}000 stays per fold and at most 632 columns, there is little
-variance for a penalty to remove. The \emph{decision tree} is tuned over the
-cost-complexity pruning parameter $\alpha \in \{0, 10^{-5},
-3{\times}10^{-5}, 10^{-4}, 3{\times}10^{-4}\}$ and the minimum stays per leaf
-(1 to 800); the final tree has $\alpha = 10^{-5}$, at least 25 stays per leaf
-and 697 leaves. \emph{Gradient-boosted trees} (XGBoost, learning rate 0.1)
-are tuned over tree depth (4, 6, 8), minimum leaf weight (1, 10) and the
-share of stays and columns each tree sees (0.8, 1), with the number of trees,
-up to 2{,}000, chosen from the fold-averaged validation curve. The final model
-has depth 6, minimum leaf weight 1, share 0.8 and 1{,}198 trees. Leaf weight
+The \emph{baseline} is unpenalized logistic regression, which has been shown
+to compete with higher-capacity models: on triage data it came within 0.002 AUC of gradient boosting
+\citep{zeleke2023}. The other three models are penalized logistic
+regression, a decision tree pruned by cost complexity, and
+gradient-boosted trees (XGBoost); Table~\ref{tab:tuning} gives each
+one's grid and chosen setting. For penalized logistic regression, ridge,
+elastic net and lasso all do best at the weakest penalty ($C = 1$) and tie to
+four decimal places. We keep the lasso, which is marginally best on CV AUC and
+Brier score and drops about 9\% of the encoded columns. A penalty guards
+against overfitting by shrinking coefficients, but with about 288{,}000 stays
+per fold and at most 632 columns, the unpenalized fit is already stable, so
+there is little overfitting for a penalty to prevent. For XGBoost, leaf weight
 and share sit at the low end of the grid, but all 12 settings lie within
-0.0023 of each other in CV AUC, so we did not extend it.
+0.0023 of each other in CV AUC, so we did not extend the grid.
+
+\begin{table}[!h]
+  \caption{Hyperparameter grids and the settings chosen by mean CV AUC.}
+  \label{tab:tuning}
+  \centering
+  \small
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{llll}
+    \toprule
+    Model & Hyperparameter & Grid & Chosen \\
+    \midrule
+    Logistic (baseline) & --- & --- & --- \\
+    \midrule
+    Penalized logistic & penalty & ridge, elastic net, lasso & lasso \\
+      & inverse strength $C$ & 11 log-spaced, $10^{-5}$ to 1 & 1 \\
+    \midrule
+    Decision tree & pruning $\alpha$ & 0, $10^{-5}$, $3{\times}10^{-5}$,
+      $10^{-4}$, $3{\times}10^{-4}$ & $10^{-5}$ \\
+      & min.\ stays per leaf & 1, 3, 6, 12, 25, 50, 100, 200, 400, 800
+      & 25 \\
+    \midrule
+    XGBoost & tree depth & 4, 6, 8 & 6 \\
+    (learning rate 0.1) & min.\ leaf weight & 1, 10 & 1 \\
+      & share of stays and columns & 0.8, 1 & 0.8 \\
+      & number of trees & every count from 1 to 2{,}000 & 1{,}198 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \paragraph{Recalibration.}
-A model can rank well and still be systematically off in its probabilities.
-Recalibration learns a map from the raw prediction to the observed share of
-long stays, fitted on the recalibration set, which no model saw in training.
+A model is calibrated when its predictions mean what they say: of the stays
+it gives a 30\% risk, about 30\% turn out to be long. A model can rank stays
+well and still be systematically off in this sense, for instance by giving
+30\% to stays of which only 20\% are long. Recalibration fits a map from the raw prediction to the observed share of
+long stays, using the recalibration set.
 Platt scaling fits a two-parameter logistic curve on the log-odds of the raw
 prediction; it preserves the order of predictions and so leaves AUC unchanged.
 Isotonic regression fits a non-decreasing step function; it can correct any
@@ -204,7 +230,7 @@ group.
 \paragraph{Validation and metrics.}
 Tuning uses stratified 5-fold cross-validation on the training set with the
 same folds for every model; the encoder and everything else learned from data
-is fitted on each fold's training part only. We report AUC, the Brier score
+is fit on each fold's training part only. We report AUC, the Brier score
 (predicting the base rate for every stay scores about 0.177), and calibration
 curves over ten bins at the deciles of predicted risk. Cross-validated results
 are the mean $\pm$ SD over folds. For context only, we report precision and
@@ -335,7 +361,7 @@ for checking each group.
 a model on the day of admission would fall between 0.648 (no diagnosis) and
 0.773 (the final diagnosis), depending on how well the working diagnosis
 matches the final one.
-\emph{Pooled recalibration.} One recalibration map is fitted for all patients,
+\emph{Pooled recalibration.} One recalibration map is fit for all patients,
 so it cannot remove a gap specific to one group, as the tree shows; a
 group-specific map could, but would make the group an input to every
 prediction.
