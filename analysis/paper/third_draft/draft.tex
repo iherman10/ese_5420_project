@@ -104,7 +104,7 @@ use what is known at admission, so we exclude fields filled in at discharge,
 which earlier work on the same data used \citep{jain2024}, with one exception:
 we keep the principal diagnosis as a stand-in for the working diagnosis at
 admission. The two differ substantially for about one in eight emergency
-patients \citep{hautz2019}, so we measure how much the model relies on it.
+patients \citep{hautz2019}, so we measure how much the model relies on the diagnosis features.
 
 Our contributions are:
 \begin{itemize}
@@ -129,36 +129,35 @@ in all. Each row is one stay; there is no patient identifier, age is given in
 five bands, ZIP code is cut to three digits, and race has four categories, with
 ``Other Race'' including Native American and Asian/Pacific Islander patients.
 We keep emergency, urgent and trauma admissions and drop newborns, records
-whose facility was blanked for confidentiality (a deployed model would know
-its hospital), and the publisher's rehabilitation and life-support facilities
-\citep{sparcs}. Patients who died stay in, since death is not known at
-admission. This leaves 3{,}192{,}140 stays.
+whose facility was blanked for confidentiality, and stays at facilities the
+publisher lists as rehabilitation or life-support facilities \citep{sparcs}. Patients who died stay in. This leaves 3{,}192{,}140 stays.
 
 \paragraph{Outcome, sample and split.}
 The outcome is $y = 1$ when the recorded length of stay is 8 days or more,
 that is, discharge at least seven days after admission, matching
 \citet{rajkomar2018}; 23.1\% of stays are long. We draw a random sample of
 500{,}000 stays and split it, stratified on $y$, into training (360{,}000),
-recalibration (40{,}000) and test (100{,}000) sets. Training is used for
-fitting and cross-validation, the recalibration set only for the
-recalibration maps, and the test set once, at the end, on the same rows for
-every model.
+recalibration (40{,}000) and test (100{,}000) sets. The training set is used for
+fitting and cross-validation, and the recalibration set only for the
+recalibration maps. The test set is used once, at the end. 
 
 \paragraph{Features.}
 Every model uses the same 17 categorical features: age band, gender, race,
-ethnicity, patient ZIP, primary, secondary and tertiary payer, admission type,
+ethnicity, three-digit patient ZIP, primary, secondary and tertiary payers, admission type,
 emergency-department indicator, facility, county, health service area,
 discharge year, and the principal diagnosis category (AHRQ CCSR), major
-diagnostic category and medical-or-surgical flag. The last three are coded at
+diagnostic category, and medical-or-surgical flag. The last three are coded at
 discharge and stand in for the working diagnosis at admission;
-Section~\ref{sec:results} measures how much the models rely on them. Each
-feature is one-hot encoded, with levels seen in fewer than 100 training stays
-pooled into ``other'' and blanks as their own level, giving 632 columns (615
-for the baseline, which drops a reference level). The encoder is refit within
+Section~\ref{sec:results} refits the baseline without them to measure how
+much it relies on them. Each
+feature is one-hot encoded, with rare levels (fewer than 100 training stays)
+pooled into ``other'' and blanks kept as their own level, giving 632 columns
+(615 for the baseline, which drops one reference level per feature). The encoder is refit within
 each cross-validation fold. We exclude every field that describes the stay as
 it unfolded: total charges and costs, discharge disposition, the
 diagnosis-related group with its severity and mortality subclasses, and the
-principal procedure.
+principal procedure. None of these is known at admission, so using any of them would be
+leakage.
 
 \section{Methods}
 \label{sec:methods}
