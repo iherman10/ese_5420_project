@@ -1,0 +1,381 @@
+\documentclass{article}
+
+% Official NeurIPS 2026 style, unmodified, in template/ (from
+% https://media.neurips.cc/Conferences/NeurIPS2026/Formatting_Instructions_For_NeurIPS_2026.zip).
+% Build: latexmk -r template/latexmkrc
+% [preprint] shows the author block and the acknowledgements, which carry the
+% required AI use statement; the default submission mode would hide both.
+\usepackage[preprint]{neurips_2026}
+
+% Packages from the official neurips_2026.tex template.
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+
+% Added for this paper.
+\usepackage{graphicx}       % figures; set widths as a multiple of \linewidth
+
+
+\title{Is Admission-Time Risk of a Prolonged Hospital Stay Equally Well Calibrated Across Payers and Races?}
+
+\author{%
+  Isaac Herman \\
+  University of Pennsylvania \\
+  \texttt{isaacsh[at]engineering.upenn.edu} \\
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+
+An important component of hospital resource planning is how many patients are expected 
+to stay for a long time, since hospital beds are a finite resource. Those involved in 
+hospital resource planning rely, in part, on models to forecast how long a given patient
+is expected to stay in the hospital. It is important that any model makes calibrated
+predictions, not only on average, but for different groups of patients. We ask
+whether admission-time predictions of a stay longer than seven days are equally
+calibrated for Medicaid and commercially insured patients, and for Black and White
+patients. Using New York's public SPARCS discharge records from 2023--2024, we build a
+cohort of more than 3 million unplanned admissions, of which about 23\%
+stay longer than seven days. Using a sample of 500{,}000 stays, we fit several
+models and compare their ranking and calibration. We train and tune an unpenalized logistic
+regression baseline, lasso logistic regression, a pruned decision tree, and
+gradient-boosted trees (XGBoost) via 5-fold cross-validation. Each is recalibrated
+on a held-out set and scored once on 100{,}000 test stays. Model comparisons use
+a bootstrap design fixed before the test set was opened.
+XGBoost ranks stays best (AUC 0.789, 95\%
+interval 0.786--0.793; 0.016 above the baseline). After Platt scaling, its
+calibration gap, the observed long-stay rate minus the mean predicted risk,
+is under 0.4 percentage points in every payer and race group; the
+pre-registered Medicaid~$-$~commercial difference is $+0.6$ points
+($-0.01$ to $+1.2$) and the Black~$-$~White difference $-0.01$ points
+($-0.6$ to $+0.6$). The decision tree, by contrast, underpredicts Medicaid and
+Black patients by 1.4--1.6 points relative to commercial and White patients
+even after recalibration.
+Two robustness checks test our design choices: whether performance depends on
+the year the training stays come from, and how much ranking rests on the
+diagnosis coded at discharge.
+Trained on 2023 stays, XGBoost loses under 0.01 AUC on 2024 stays.
+Without the discharge-coded diagnosis the baseline's AUC falls from 0.773 to
+0.648, which bounds what is achievable at admission.
+
+\end{abstract}
+
+% Main text goes here (6-page limit; acknowledgements, references and
+% appendices do not count).
+
+\section{Introduction}
+
+Length of stay (LOS) drives how a hospital uses its beds and staff and what a
+stay costs \citep{stone2022,jain2024}, so LOS prediction has been proposed for
+capacity planning and resource allocation \citep{stone2022,jain2024,zeleke2023}.
+For unplanned admissions, which arrive through the emergency department or at
+short notice, LOS is unknown on arrival \citep{jain2024}. A planner who adds
+up predicted risks to estimate how many long stays to expect needs the
+probabilities themselves to be right, that is, calibrated, and not only a
+model that ranks patients well.
+
+Calibration on average can hide miscalibration within groups. In an audit of
+hospital readmission models on statewide discharge data, calibration was
+better for White than for Black patients and for higher- than for
+lower-income patients \citep{wang2024}. If one group's risks are
+systematically too low, its needs will be under-planned. We therefore judge
+fairness by calibration within groups rather than by equal error rates,
+because the two cannot both hold when groups' base rates differ
+\citep{kleinberg2017}, as they do here. Recalibration methods such as Platt
+scaling and isotonic regression fix a model's calibration overall, but they
+apply one map to every patient, so they cannot remove a gap specific to one
+group.
+
+Our question is whether admission-time predictions of a stay longer than seven
+days are equally well calibrated across payers (Medicaid versus commercial
+insurance) and races (Black versus White). The model comparison is the setup:
+we need a well-ranking, well-calibrated model before asking whether its
+calibration holds within groups. A model meant for planning may only use what
+is known at admission, so we exclude fields filled in at discharge, which
+earlier work on the same data used \citep{jain2024}. We keep the principal
+diagnosis, coded at discharge, as a stand-in for the working diagnosis at
+admission; the two differ substantially for about one in eight emergency
+patients \citep{hautz2019}, and we measure how much the model relies on it.
+
+Our contributions are:
+\begin{itemize}
+  \item a calibration-by-group audit of admission-time LOS models on
+        3.19 million unplanned stays from public SPARCS data, with the
+        fairness statistic, contrasts and bootstrap fixed before the test set
+        was opened;
+  \item evidence that the best model (XGBoost) is calibrated within 0.4
+        percentage points in every payer and race group after Platt scaling,
+        while a pruned decision tree is not, even after recalibration;
+  \item a comparison of four course models under one protocol on AUC, Brier
+        score and calibration, with paired bootstrap intervals;
+  \item two robustness checks: removing the discharge-coded diagnosis
+        features, and training on 2023 stays and scoring 2024 stays.
+\end{itemize}
+
+\section{Data}
+\label{sec:data}
+
+\paragraph{Source and cohort.}
+We use the NYSDOH SPARCS \emph{Hospital Inpatient Discharges
+(De-Identified)} files for 2023 and 2024 \citep{sparcs}, 4{,}322{,}491 stays
+in all. Each row is one stay; there is no patient identifier, age is given in
+five bands, ZIP code is cut to three digits, and race has four categories, with
+``Other Race'' including Native American and Asian/Pacific Islander patients.
+We keep emergency, urgent and trauma admissions and drop newborns, records
+whose facility was blanked for confidentiality (a deployed model would know
+its hospital), and the publisher's rehabilitation and life-support facilities
+\citep{sparcs}. Patients who died stay in, since death is not known at
+admission. This leaves 3{,}192{,}140 stays.
+
+\paragraph{Outcome, sample and split.}
+The outcome is $y = 1$ when the recorded length of stay is 8 days or more,
+that is, discharge at least seven days after admission, matching
+\citet{rajkomar2018}; 23.1\% of stays are long. We draw a random sample of
+500{,}000 stays and split it, stratified on $y$, into training (360{,}000),
+recalibration (40{,}000) and test (100{,}000) sets. Training is used for
+fitting and cross-validation, the recalibration set only for the
+recalibration maps, and the test set once, at the end, on the same rows for
+every model.
+
+\paragraph{Features.}
+Every model uses the same 17 categorical features: age band, gender, race,
+ethnicity, patient ZIP, primary, secondary and tertiary payer, admission type,
+emergency-department indicator, facility, county, health service area,
+discharge year, and the principal diagnosis category (AHRQ CCSR), major
+diagnostic category and medical-or-surgical flag. The last three are coded at
+discharge and stand in for the working diagnosis at admission;
+Section~\ref{sec:results} measures how much the models rely on them. Each
+feature is one-hot encoded, with levels seen in fewer than 100 training stays
+pooled into ``other'' and blanks as their own level, giving 632 columns (615
+for the baseline, which drops a reference level). The encoder is refit within
+each cross-validation fold. We exclude every field that describes the stay as
+it unfolded: total charges and costs, discharge disposition, the
+diagnosis-related group with its severity and mortality subclasses, and the
+principal procedure.
+
+\section{Methods}
+\label{sec:methods}
+
+Every model receives the same one-hot features and outputs a predicted
+probability of a long stay. Hyperparameters are chosen by the highest mean AUC
+over the same five cross-validation folds (Section~\ref{sec:setup}), and the
+chosen model is refit on the whole training set.
+
+\paragraph{Models.}
+The \emph{baseline} is unpenalized logistic regression, a demanding baseline:
+on triage data it came within 0.002 AUC of gradient boosting
+\citep{zeleke2023}. \emph{Penalized logistic regression} is tuned over the
+penalty (ridge, an equal mix, or lasso) and the inverse strength $C$ on 11
+log-spaced values from $10^{-5}$ to 1; all three do best at $C = 1$, the
+weakest penalty, and tie to four decimal places, so we keep the lasso. With
+about 288{,}000 stays per fold and at most 632 columns, there is little
+variance for a penalty to remove. The \emph{decision tree} is tuned over the
+cost-complexity pruning parameter $\alpha \in \{0, 10^{-5},
+3{\times}10^{-5}, 10^{-4}, 3{\times}10^{-4}\}$ and the minimum stays per leaf
+(1 to 800); the final tree has $\alpha = 10^{-5}$, at least 25 stays per leaf
+and 697 leaves. \emph{Gradient-boosted trees} (XGBoost, learning rate 0.1)
+are tuned over tree depth (4, 6, 8), minimum leaf weight (1, 10) and the
+share of stays and columns each tree sees (0.8, 1), with the number of trees,
+up to 2{,}000, chosen from the fold-averaged validation curve. The final model
+has depth 6, minimum leaf weight 1, share 0.8 and 1{,}198 trees. Leaf weight
+and share sit at the low end of the grid, but all 12 settings lie within
+0.0023 of each other in CV AUC, so we did not extend it.
+
+\paragraph{Recalibration.}
+A model can rank well and still be systematically off in its probabilities.
+Recalibration learns a map from the raw prediction to the observed share of
+long stays, fitted on the recalibration set, which no model saw in training.
+Platt scaling fits a two-parameter logistic curve on the log-odds of the raw
+prediction; it preserves the order of predictions and so leaves AUC unchanged.
+Isotonic regression fits a non-decreasing step function; it can correct any
+monotone distortion but creates ties that can move AUC slightly. Both maps are
+pooled: one map for every patient, so neither can remove a gap specific to one
+group.
+
+\section{Experimental setup}
+\label{sec:setup}
+
+\paragraph{Validation and metrics.}
+Tuning uses stratified 5-fold cross-validation on the training set with the
+same folds for every model; the encoder and everything else learned from data
+is fitted on each fold's training part only. We report AUC, the Brier score
+(predicting the base rate for every stay scores about 0.177), and calibration
+curves over ten bins at the deciles of predicted risk. Cross-validated results
+are the mean $\pm$ SD over folds. For context only, we report precision and
+recall when stays are flagged at a risk of 0.2306, the training base rate.
+
+\paragraph{Pre-registered test protocol.}
+Before the test set was opened we recorded, in dated notes in the code
+repository,\footnote{Code, notes and saved results:
+\url{https://github.com/iherman10/ese_5420_project}.} every statistic below
+and the rules for interpreting it. The test
+set is then used once: each model's raw, Platt and isotonic predictions are
+scored on the same 100{,}000 stays.
+\begin{itemize}
+  \item \textbf{Bootstrap.} Resample the test stays with replacement, score
+        every model on the same resample, and repeat 1{,}000 times, as
+        \citet{rajkomar2018} do. We report 95\% percentile intervals for AUC,
+        Brier and each model's difference from the baseline; a difference whose
+        interval includes zero is a tie. Group statistics resample within each
+        group.
+  \item \textbf{Recalibrator.} Both maps are reported, and Platt is the
+        headline for precision, recall and fairness. It was chosen because the
+        baseline's and XGBoost's out-of-fold predictions were already
+        calibrated to within 0.6 percentage points in every decile, leaving little for isotonic's
+        flexibility to fix.
+  \item \textbf{Recommended model.} The model with the best test AUC, unless a
+        simpler one (in the order baseline, lasso, tree, XGBoost) ties with it.
+  \item \textbf{Fairness statistic.} For each group, the calibration gap: the
+        observed long-stay rate minus the mean predicted risk, so a positive
+        gap means the group's risk is underpredicted. Groups are primary payer
+        (Medicaid; commercial, meaning private insurance or Blue Cross/Blue
+        Shield; Medicare) and race (White, Black/African American, Other
+        Race). The two confirmatory contrasts are the Medicaid gap minus the
+        commercial gap and the Black gap minus the White gap; AUC and Brier by
+        group are exploratory.
+  \item \textbf{Robustness.} (i) The baseline in cross-validation without the
+        three discharge-coded diagnosis features. (ii) The baseline and XGBoost
+        refit on 2023 training stays with their chosen settings, recalibrated
+        on 2023 recalibration stays, and scored on 2024 test stays; the
+        headline is the change from the 2023 to the 2024 test stays.
+\end{itemize}
+
+\section{Results}
+\label{sec:results}
+
+\begin{table}[htbp]
+  \caption{XGBoost ranks stays best, on cross-validation and on the test set,
+  and removing the diagnosis features costs the baseline 0.125 AUC.
+  Cross-validated AUC on the training set (mean $\pm$ SD over five
+  folds) and test-set results on 100{,}000 stays with 95\% paired bootstrap
+  intervals. Test Brier scores use Platt-recalibrated predictions; predicting
+  the base rate for every stay scores about 0.177. The last row is the
+  diagnosis ablation, in cross-validation only.}
+  \label{tab:results}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \input{figures/tab_results.tex}
+\end{table}
+
+\paragraph{Discrimination.}
+Cross-validated and test AUCs agree to within 0.001 for every model
+(Table~\ref{tab:results}). XGBoost ranks stays best, 0.016 AUC above the
+baseline, and no simpler model ties with it, so by the pre-registered rule it
+is the recommended model. The lasso's gain over the baseline is consistent
+enough that its interval excludes zero, but at 0.0002 AUC it is of no practical
+use. The pruned tree is 0.014 below the baseline. XGBoost's test AUC of 0.789
+lies between triage-only models (0.754, \citealp{zeleke2023}) and models using
+the full health record (0.80--0.81, \citealp{rajkomar2018}).
+
+\paragraph{Calibration overall.}
+On the test set the raw logistic and XGBoost predictions are already
+calibrated: across deciles of predicted risk, observed and predicted rates
+differ by at most 0.9 percentage points. Platt scaling brings every model,
+including the tree (2.6 points raw), to under 0.8 points. Isotonic regression
+is no better: it leaves the baseline 1.6 points off in one decile and lowers
+every model's AUC by 0.0002--0.0004 through ties.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig_fairness.pdf}
+  \caption{XGBoost is calibrated within every payer and race group, and only
+  the decision tree's contrasts exclude zero. Left and centre: XGBoost's
+  Platt-recalibrated predictions, ten bins at the deciles of predicted risk
+  within each group; the dotted line is perfect calibration. Right: the two
+  pre-registered contrasts for every model, the difference between two groups'
+  calibration gaps (observed rate minus mean predicted risk), with 95\%
+  bootstrap intervals.}
+  \label{fig:fairness}
+\end{figure}
+
+\paragraph{Calibration by group.}
+For XGBoost, the calibration gap is under 0.4 percentage points in every payer
+and race group, and every interval includes zero; the curves lie on the
+diagonal (Figure~\ref{fig:fairness}). The Medicaid~$-$~commercial contrast is
+$+0.6$ points ($-0.01$ to $+1.2$), a small difference at the edge of
+detection, and the Black~$-$~White contrast is $-0.01$ points ($-0.6$ to
+$+0.6$). The two logistic models look the same. The decision tree does not:
+even after Platt scaling it underpredicts Medicaid ($+0.5$ points) and Black
+patients ($+1.0$) and overpredicts commercial ($-1.1$) and White patients
+($-0.4$), so both contrasts exclude zero ($+1.6$ and $+1.4$ points). Its
+pooled recalibration fixed its overall calibration but not these group gaps.
+As an exploratory result, AUC within groups ranges from 0.73 for Medicare to
+0.84 for commercial patients: the groups are ranked unequally well even where
+calibration is equal.
+
+\paragraph{Robustness.}
+Without the three discharge-coded diagnosis features, the baseline's
+cross-validated AUC falls from 0.773 to 0.648, and its Brier score (0.169)
+barely beats the base rate. Most of the models' ranking ability therefore
+comes from a diagnosis that is only approximately known at admission. Trained
+on 2023 stays only, XGBoost's AUC is 0.007 lower on 2024 test stays than on
+2023 test stays ($-0.013$ to $-0.00002$), and the baseline's 0.004 lower
+($-0.011$ to $+0.003$); Brier scores and calibration gaps do not change
+detectably between years.
+
+\section{Discussion and limitations}
+\label{sec:discussion}
+
+The best model's predictions are as reliable for Medicaid and Black patients
+as for commercially insured and White patients, so a planner adding up its
+risks would not under-plan for either group. That outcome is not automatic:
+the pruned tree, with similar overall calibration after recalibration, has
+group gaps of 1.4--1.6 points. Overall calibration is therefore no substitute
+for checking each group.
+
+\paragraph{Limitations.}
+\emph{Diagnosis.} The principal diagnosis is coded at discharge; for the baseline,
+a model on the day of admission would fall between 0.648 (no diagnosis) and
+0.773 (the final diagnosis), depending on how well the working diagnosis
+matches the final one.
+\emph{Pooled recalibration.} One recalibration map is fitted for all patients,
+so it cannot remove a gap specific to one group, as the tree shows; a
+group-specific map could, but would make the group an input to every
+prediction.
+\emph{Power.} The intervals rule out contrasts larger than about 1.2 points
+for payer and 0.6 points for race; smaller gaps cannot be excluded.
+\emph{Data.} There is no patient identifier, so repeat admissions are treated
+as independent; payer is recorded at discharge, and uninsured patients are
+sometimes enrolled in Medicaid during a long stay; ``Other Race'' pools
+dissimilar groups; and the results come from one random sample of New York
+stays in 2023--24, without the triage or laboratory data other studies use.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+On 3.19 million unplanned New York admissions, gradient-boosted trees predict
+a stay longer than seven days with a test AUC of 0.789, and after Platt scaling
+their predicted risks are equally well calibrated across payers and races, to
+within about a percentage point. A pruned decision tree with similar overall
+calibration is not, which is why calibration should be checked within each
+group rather than assumed from the overall curve.
+
+\begin{ack}
+  \textbf{AI use statement.} We used Claude (Anthropic), through Claude Code,
+  throughout the project: to write and review the analysis code, to draft and
+  revise the project notes, and to draft and
+  edit the text of this paper, its tables and its figure. Every analysis
+  decision was made by the author, and every number in the paper was checked
+  against the saved results. The author is responsible for the work and its
+  correctness.
+\end{ack}
+
+% References. natbib is loaded by neurips_2026.sty; add entries to
+% references.bib and cite with \citet / \citep.
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+% \appendix
+% \section{...}
+
+\end{document}
