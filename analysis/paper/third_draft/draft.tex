@@ -44,7 +44,7 @@ predictions, not only on average, but for different groups of patients. We ask
 whether admission-time predictions of a stay longer than seven days are equally
 calibrated for Medicaid and commercially insured patients, and for Black and White
 patients. Using New York's public SPARCS discharge records from 2023--2024, we build a
-cohort of more than 3 million unplanned admissions, of which about 23\%
+cohort of 3{,}192{,}140 unplanned admissions, of which 23.1\%
 stay longer than seven days. Using a sample of 500{,}000 stays, we fit several
 models and compare their ranking and calibration. We train and tune an unpenalized logistic
 regression baseline, lasso logistic regression, a pruned decision tree, and
@@ -109,7 +109,7 @@ patients \citep{hautz2019}, so we measure how much the model relies on it.
 Our contributions are:
 \begin{itemize}
   \item a calibration-by-group comparison of admission-time LOS models 
-        on 3.19 million unplanned stays from public SPARCS data;
+        on a 500{,}000-stay random sample of 3.19 million unplanned stays from public SPARCS data;
   \item evidence that the best model (XGBoost) is calibrated within 0.4
         percentage points in every payer and race group after Platt scaling,
         while a pruned decision tree is not, even after recalibration;
@@ -351,7 +351,7 @@ stays in 2023--24, without the triage or laboratory data other studies use.
 \section{Conclusion}
 \label{sec:conclusion}
 
-On 3.19 million unplanned New York admissions, gradient-boosted trees predict
+On a 500{,}000-stay random sample of 3.19 million unplanned New York admissions, gradient-boosted trees predict
 a stay longer than seven days with a test AUC of 0.789, and after Platt scaling
 their predicted risks are equally calibrated across payers and races, to
 within about a percentage point. A pruned decision tree with similar overall
