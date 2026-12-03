@@ -53,9 +53,9 @@ on a held-out set and scored once on 100{,}000 test stays. Model comparisons use
 a bootstrap design fixed before the test set was opened.
 XGBoost ranks stays best (AUC 0.789, 95\%
 interval 0.786--0.793; 0.016 above the baseline). After Platt scaling, its
-calibration gap, the observed long-stay rate minus the mean predicted risk,
-is under 0.4 percentage points in every payer and race group; the
-pre-registered Medicaid~$-$~commercial difference is $+0.6$ points
+observed~$-$~predicted rate (the observed long-stay rate minus the mean predicted risk)
+is within 0.4 percentage points of zero in every payer and race group; the
+Medicaid~$-$~commercial difference is $+0.6$ points
 ($-0.01$ to $+1.2$) and the Black~$-$~White difference $-0.01$ points
 ($-0.6$ to $+0.6$). The decision tree, by contrast, underpredicts Medicaid and
 Black patients by 1.4--1.6 points relative to commercial and White patients
@@ -94,8 +94,8 @@ because the two cannot both hold when groups' base rates differ
 stays are long against 16.0\% of commercial stays, and 26.7\% of Black
 patients' stays against 22.5\% of White patients'. Recalibration methods such as Platt
 scaling and isotonic regression fix a model's calibration overall, but they
-apply one map to every patient, so they cannot remove a gap specific to one
-group.
+apply one map to every patient, so they cannot remove a miscalibration
+specific to one group.
 
 Our question is whether admission-time predictions of a stay longer than seven
 days are equally calibrated across payers (Medicaid versus commercial
@@ -222,8 +222,8 @@ Platt scaling fits a two-parameter logistic curve on the log-odds of the raw
 prediction; it preserves the order of predictions and so leaves AUC unchanged.
 Isotonic regression fits a non-decreasing step function; it can correct any
 monotone distortion but creates ties that can move AUC slightly. Both maps are
-pooled: one map for every patient, so neither can remove a gap specific to one
-group.
+pooled: one map for every patient, so neither can remove a miscalibration
+specific to one group.
 
 \section{Experimental setup}
 \label{sec:setup}
@@ -237,7 +237,7 @@ bins at the deciles of predicted risk; predicting the training base rate of
 results are the mean $\pm$ SD over folds. For context only, we report
 precision and recall using a classification threshold equal to the base rate.
 
-\paragraph{Pre-registered test protocol.}
+\paragraph{Test protocol.}
 Before evaluating any model on the test set, we fixed the statistics below
 and how to interpret them. The test set is used once: each model's raw, Platt,
 and isotonic predictions are scored on the same 100{,}000 stays.
@@ -255,10 +255,10 @@ and isotonic predictions are scored on the same 100{,}000 stays.
   \item \textbf{Recommended model.} The model with the best test AUC, unless a
         simpler one (in order of increasing complexity: baseline, lasso, tree, and
         XGBoost) ties with it.
-  \item \textbf{Fairness statistic.} A group's calibration gap is its
-        observed long-stay rate minus its mean predicted risk; a positive gap
-        means the group's risk is underpredicted. For every model we compare
-        two pairs of gaps: Medicaid minus commercial (private insurance or Blue
+  \item \textbf{Fairness statistic.} For each group, the observed~$-$~predicted
+        rate: its observed long-stay rate minus its mean predicted risk. A
+        positive value means the group's risk is underpredicted. For every
+        model we compare two pairs of groups on it: Medicaid minus commercial (private insurance or Blue
         Cross/Blue Shield), and Black minus White. Medicare, Other Race, and
         AUC and Brier by group are reported for context only.
   \item \textbf{Robustness.} (i) The baseline in cross-validation without the
@@ -272,11 +272,7 @@ and isotonic predictions are scored on the same 100{,}000 stays.
 \label{sec:results}
 
 \begin{table}[htbp]
-  \caption{Model performance. Cross-validated AUC and Brier score on the
-  training set (raw predictions, mean $\pm$ SD over five folds), and test-set
-  AUC and Brier score (Platt-recalibrated) on 100{,}000 stays with 95\%
-  bootstrap intervals. Precision and recall are in
-  Appendix~\ref{app:threshold}.}
+  \caption{Cross-validated and test-set AUC and Brier score for each model.}
   \label{tab:results}
   \centering
   \footnotesize
@@ -284,24 +280,25 @@ and isotonic predictions are scored on the same 100{,}000 stays.
   \input{figures/tab_results.tex}
 \end{table}
 
-Table~\ref{tab:results} summarizes every model. Cross-validated and test AUCs
-agree to within 0.001, so the models did not overfit the training folds.
+Unless noted, test results use Platt-recalibrated predictions on the
+100{,}000 test stays, with 95\% bootstrap intervals (paired for differences
+from the baseline). Table~\ref{tab:results} summarizes every model:
+cross-validated scores are for raw predictions, as mean $\pm$ SD over the five
+folds, and precision and recall are in Appendix~\ref{app:threshold}.
+Cross-validated and test AUCs agree to within 0.001, so the models did not
+overfit the training folds.
 
 \paragraph{Discrimination.}
 XGBoost ranks stays best, 0.016 AUC above the baseline, and no simpler model
-ties with it, so by the pre-registered rule it is the recommended model
+ties with it, so it is the recommended model
 (Figure~\ref{fig:differences}). The lasso's gain is real but negligible, and
 the tree ranks worse than the baseline. Brier scores, which reward both ranking
-and calibration, follow the same order. XGBoost's test AUC of 0.789 lies
-between triage-only models (0.754, \citealp{zeleke2023}) and models using the
-full health record (0.80--0.81, \citealp{rajkomar2018}).
+and calibration, follow the same order. 
 
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/fig_differences.pdf}
-  \caption{Difference from the baseline on the test set. Each model's test AUC
-  and Brier score (Platt-recalibrated) minus the baseline's, with 95\% paired
-  bootstrap intervals; the dotted line is no difference.}
+  \caption{Each model's test AUC and Brier score minus the baseline's.}
   \label{fig:differences}
 \end{figure}
 
@@ -309,28 +306,28 @@ full health record (0.80--0.81, \citealp{rajkomar2018}).
 The raw logistic and XGBoost predictions are already calibrated on the test
 set, and Platt scaling brings every model, including the tree, to within 0.8
 percentage points of the observed rate in every decile
-(Figure~\ref{fig:calibration}). Isotonic regression is no better: it leaves the
+(Figure~\ref{fig:calibration}, where points on the diagonal are perfectly
+calibrated). Isotonic regression is no better: it leaves the
 baseline 1.6 points off in one decile and, through ties, lowers every model's
 AUC by up to 0.0004.
 
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/fig_calibration.pdf}
-  \caption{Calibration on the test set. Each model's raw, Platt, and isotonic
-  predictions, ten bins at the deciles of predicted risk; the dotted line is
-  perfect calibration.}
+  \caption{Test-set calibration curves for each model's raw, Platt, and isotonic predictions.}
   \label{fig:calibration}
 \end{figure}
 
 \paragraph{Calibration by group.}
-For XGBoost, the calibration gap is under 0.4 percentage points in every payer
-and race group, and neither pre-registered contrast excludes zero
+For XGBoost, observed~$-$~predicted is within 0.4 percentage points of zero in every
+payer and race group, and neither group contrast excludes zero
 (Figure~\ref{fig:fairness}); the Medicaid~$-$~commercial contrast, $+0.6$
 points, sits at the edge of detection. The two logistic models look the same.
 The decision tree does not: even after Platt scaling it underpredicts Medicaid
 and Black patients relative to commercial and White patients, by 1.6 and 1.4
 points, so its pooled recalibration fixed its overall calibration but not these
-group gaps. Every group's calibration curve, gap, AUC, and Brier score are in
+group differences. Every group's calibration curve, observed~$-$~predicted, AUC, and
+Brier score are in
 Appendix~\ref{app:groups}; within-group AUC ranges from 0.73 for Medicare to
 0.84 for commercial patients, so groups are ranked unequally well even where
 calibration is equal.
@@ -338,30 +335,25 @@ calibration is equal.
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.6\linewidth]{figures/fig_fairness.pdf}
-  \caption{Pre-registered fairness contrasts. For every model
-  (Platt-recalibrated), the Medicaid~$-$~commercial and Black~$-$~White
-  differences in calibration gap (observed long-stay rate minus mean predicted
-  risk), with 95\% bootstrap intervals; the dotted line is no difference.}
+  \caption{Each model's difference in observed~$-$~predicted between payer and race groups.}
   \label{fig:fairness}
 \end{figure}
 
 \paragraph{Robustness.}
-Removing the three discharge-coded diagnosis features drops the baseline's
-cross-validated AUC from 0.773 to 0.648, and its Brier score (0.169) barely
-beats the base rate's 0.177 (Table~\ref{tab:robustness}). Most of the models'
+Removing the three discharge-coded diagnosis features (``after'' in the last
+row of Table~\ref{tab:robustness}) drops the baseline's cross-validated AUC from 0.773 to 0.648, and its Brier score (0.169) barely
+beats the base rate's 0.177. Most of the models'
 ranking ability therefore comes from a diagnosis that is only approximately
-known at admission. Trained on 2023 stays only, XGBoost loses 0.007 AUC from
+known at admission. In the year check, ``before'' and ``after'' in
+Table~\ref{tab:robustness} are the 2023 and 2024 test stays, and each change is
+2024 minus 2023. Trained on 2023 stays only, XGBoost loses 0.007 AUC from
 2023 to 2024 test stays, an interval that just excludes zero, and the
 baseline's change is a tie; neither Brier score changes detectably. Nor does
-calibration: each model's overall calibration gap moves by only $-0.2$ points
+calibration: each model's overall observed~$-$~predicted moves by only $-0.2$ points
 from 2023 to 2024 (baseline $-0.7$ to $+0.2$, XGBoost $-0.7$ to $+0.3$).
 
 \begin{table}[!htbp]
-  \caption{Robustness checks. Top: the baseline and XGBoost trained on 2023
-  stays only (Platt), scored on 2023 (before) and 2024 (after) test stays; each
-  change is 2024 minus 2023, with 95\% bootstrap intervals. Bottom: the baseline
-  in cross-validation with (before) and without (after) the three
-  discharge-coded diagnosis features.}
+  \caption{Change in AUC and Brier score under each robustness check.}
   \label{tab:robustness}
   \centering
   \footnotesize
@@ -375,8 +367,9 @@ from 2023 to 2024 (baseline $-0.7$ to $+0.2$, XGBoost $-0.7$ to $+0.3$).
 The best model's predictions are as reliable for Medicaid and Black patients
 as for commercially insured and White patients, so a planner adding up its
 risks would not under-plan for either group. That outcome is not automatic:
-the pruned tree, with similar overall calibration after recalibration, has
-group gaps of 1.4--1.6 points. Overall calibration is therefore no substitute
+the pruned tree, with similar overall calibration after recalibration,
+underpredicts Medicaid and Black patients by 1.4--1.6 points relative to
+commercial and White patients. Overall calibration is therefore no substitute
 for checking each group.
 
 \paragraph{Limitations.}
@@ -385,11 +378,11 @@ a model on the day of admission would fall between 0.648 (no diagnosis) and
 0.773 (the final diagnosis), depending on how well the working diagnosis
 matches the final one.
 \emph{Pooled recalibration.} One recalibration map is fit for all patients,
-so it cannot remove a gap specific to one group, as the tree shows; a
+so it cannot remove a miscalibration specific to one group, as the tree shows; a
 group-specific map could, but would make the group an input to every
 prediction.
 \emph{Power.} The intervals rule out contrasts larger than about 1.2 points
-for payer and 0.6 points for race; smaller gaps cannot be excluded.
+for payer and 0.6 points for race; smaller differences cannot be excluded.
 \emph{Data.} There is no patient identifier, so repeat admissions are treated
 as independent; payer is recorded at discharge, and uninsured patients are
 sometimes enrolled in Medicaid during a long stay; ``Other Race'' pools
@@ -437,8 +430,8 @@ group rather than assumed from the overall curve.
 
 \begin{table}[!htbp]
   \caption{Every group on the test set (Platt). Observed long-stay rate, mean
-  predicted risk, and the calibration gap (observed minus predicted, in
-  percentage points) with its 95\% bootstrap interval; AUC and Brier score
+  predicted risk, and observed~$-$~predicted (in percentage points) with its 95\%
+  bootstrap interval; AUC and Brier score
   within the group are for context only.}
   \label{tab:groups}
   \centering

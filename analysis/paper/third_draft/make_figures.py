@@ -18,11 +18,11 @@ Writes to `analysis/paper/third_draft/figures/`:
 - `fig_differences.pdf`: a forest plot of each model's test AUC and Brier minus the
   baseline's, with 95% paired bootstrap intervals.
 - `fig_calibration.pdf`: one panel per model, its raw, Platt and isotonic calibration curves.
-- `fig_fairness.pdf`: every model's two pre-registered contrasts with intervals.
+- `fig_fairness.pdf`: every model's two group contrasts with intervals.
 - `tab_robustness.tex`: the 2023-trained models' change from 2023 to 2024 test stays, and
   the baseline without the diagnosis features (CV).
 - `fig_fairness_all.pdf`, `tab_groups.tex` and `tab_threshold.tex` (appendix): every model's
-  Platt curves by payer and race, every group's calibration gap, AUC and Brier, and each
+  Platt curves by payer and race, every group's observed − predicted, AUC and Brier, and each
   model's test precision and recall.
 
 It also prints each model's largest test-set calibration error across risk deciles,
@@ -213,7 +213,7 @@ def plot_calibration(test, predictions, path):
 
 
 def plot_contrasts(ax):
-    """Every model's two pre-registered contrasts (Platt), with 95% bootstrap intervals."""
+    """Every model's two group contrasts (Platt), with 95% bootstrap intervals."""
     contrasts = pd.read_csv(COMPARISON / "fairness_contrasts.csv")
     contrasts = contrasts[contrasts["version"] == HEADLINE]
     names = [name for _, name, _ in MODELS]
@@ -233,8 +233,8 @@ def plot_contrasts(ax):
     ax.axvline(0, color="0.6", linewidth=0.8, linestyle=":")
     ax.set_yticks(np.arange(len(names)), [label for _, _, label in MODELS])
     ax.invert_yaxis()
-    ax.set_xlabel("Gap difference (percentage points)")
-    ax.set_title("Pre-registered contrasts (Platt)")
+    ax.set_xlabel("Difference in observed − predicted (points)")
+    ax.set_title("Group contrasts (Platt)")
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.25), ncol=2, frameon=False,
               handletextpad=0.3, columnspacing=1.0)
     ax.grid(axis="x", color="0.9", linewidth=0.5)
@@ -242,7 +242,7 @@ def plot_contrasts(ax):
 
 
 def plot_fairness(path):
-    """Every model's two pre-registered contrasts (Platt), with 95% bootstrap intervals."""
+    """Every model's two group contrasts (Platt), with 95% bootstrap intervals."""
     style_axes()
     fig, ax = plt.subplots(figsize=(4.2, 2.3))
     plot_contrasts(ax)
@@ -327,14 +327,14 @@ def write_robustness_table(path):
 
 
 def write_group_table(path):
-    """Appendix: every group's stays, observed rate, calibration gap with its interval, and
+    """Appendix: every group's stays, observed rate, observed − predicted with its interval, and
     the context-only AUC and Brier (Platt)."""
     groups = pd.read_csv(COMPARISON / "fairness_by_group.csv")
     groups = groups[groups["version"] == HEADLINE].set_index(["model", "group"])
     lines = [
         r"\begin{tabular}{llrccccc}",
         r"\toprule",
-        r"Model & Group & Stays & Observed & Predicted & Gap (points) & AUC & Brier \\",
+        r"Model & Group & Stays & Observed & Predicted & Obs.\ $-$ pred.\ (points) & AUC & Brier \\",
     ]
     for _, name, label in MODELS:
         lines.append(r"\midrule")
