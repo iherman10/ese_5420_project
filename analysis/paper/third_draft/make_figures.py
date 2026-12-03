@@ -317,7 +317,7 @@ def print_ablation():
 
 
 def plot_year_check(path):
-    """Forest plot of the 2023-trained baseline's and XGBoost's change in AUC, Brier and
+    """Stacked forest plots, one panel per metric, sized to sit beside the text, of the 2023-trained baseline's and XGBoost's change in AUC, Brier and
     overall observed − predicted from 2023 to 2024 test stays (Platt), with 95% bootstrap
     intervals. Also prints each model's AUC on both years, for the text."""
     style_axes()
@@ -325,7 +325,7 @@ def plot_year_check(path):
     checks = checks[checks["version"] == HEADLINE].set_index(["model", "metric"])
     models = [("Baseline logistic", "Baseline"), ("XGBoost", "XGBoost")]
     color, marker = GROUP_STYLES[0]
-    fig, axes = plt.subplots(1, 3, figsize=(7.0, 1.45), sharey=True)
+    fig, axes = plt.subplots(3, 1, figsize=(2.5, 2.85))
     for ax, metric, title, scale, digits, xlabel in [
         (axes[0], "auc", "$\\Delta$ AUC", 1, 3, "better $\\rightarrow$"),
         (axes[1], "brier", "$\\Delta$ Brier", 1, 3, "$\\leftarrow$ better"),
@@ -337,8 +337,10 @@ def plot_year_check(path):
         high = scale * rows["vs_2023_high"].astype(float)
         ax.errorbar(diff, np.arange(len(models)), xerr=[diff - low, high - diff], fmt=marker,
                     color=color, markersize=3.5, capsize=2, linewidth=1)
-        ax.set_title(f"{title}, 2024 $-$ 2023")
+        ax.set_title(title)
         zero_line(ax, "no change" if ax is axes[0] else None)
+        if ax is not axes[0]:
+            ax.set_title(title, pad=4)  # only the top panel carries the "no change" label
         ax.set_xlabel(xlabel)
         ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(4))
         ax.xaxis.set_major_formatter(
@@ -347,9 +349,9 @@ def plot_year_check(path):
         ax.grid(axis="x", color="0.9", linewidth=0.5)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
-    axes[0].set_yticks(np.arange(len(models)), [label for _, label in models])
-    axes[0].set_ylim(len(models) - 0.5, -0.5)
-    fig.tight_layout()
+        ax.set_yticks(np.arange(len(models)), [label for _, label in models])
+        ax.set_ylim(len(models) - 0.5, -0.5)
+    fig.tight_layout(h_pad=1.0)
     fig.savefig(path)
     plt.close(fig)
     for name, label in models:

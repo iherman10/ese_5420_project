@@ -164,9 +164,8 @@ leakage.
 \label{sec:methods}
 
 Every model receives the same 17 features, one-hot encoded, and outputs a
-predicted probability of a long stay. Hyperparameters are chosen by the highest mean AUC
-over the same five cross-validation folds (Section~\ref{sec:setup}), and the
-chosen model is refit on the whole training set.
+predicted probability of a long stay. Hyperparameters are chosen by the highest mean
+cross-validated AUC (Section~\ref{sec:setup}), and the chosen model is refit on the whole training set.
 
 \paragraph{Models.}
 The baseline is unpenalized logistic regression, which has been shown
@@ -232,10 +231,10 @@ specific to one group.
 Tuning uses stratified 5-fold cross-validation on the training set with the
 same folds for every model; the encoder and the model are fit on the training
 folds only. We report AUC, the Brier score, and calibration curves over ten
-bins at the deciles of predicted risk; predicting the training base rate of
-0.2306 for every stay gives a Brier score of about 0.177. Cross-validated
-results are the mean $\pm$ SD over folds. For context only, we report
-precision and recall using a classification threshold equal to the base rate.
+bins at the deciles of predicted risk. Cross-validated results are for raw
+predictions, as the mean $\pm$ SD over the five folds. For context only, we
+report precision and recall at a classification threshold equal to the training
+base rate (Appendix~\ref{app:threshold}).
 
 \paragraph{Test protocol.}
 Before evaluating any model on the test set, we fixed the statistics below
@@ -249,9 +248,8 @@ and isotonic predictions are scored on the same 100{,}000 stays.
         interval includes zero is a tie. For results by group, each group's stays
         are resampled separately.
   \item \textbf{Recalibration method.} Both methods are reported, with Platt as the
-        primary method. The baseline's and XGBoost's out-of-fold predictions were
-        already calibrated to within 0.6 percentage points in every decile, so
-        isotonic's extra flexibility was not needed.
+        primary method because it leaves AUC unchanged; unless noted, test
+        results use Platt-recalibrated predictions.
   \item \textbf{Recommended model.} The model with the best test AUC, unless a
         simpler one (in order of increasing complexity: baseline, lasso, tree, and
         XGBoost) ties with it.
@@ -259,13 +257,14 @@ and isotonic predictions are scored on the same 100{,}000 stays.
         rate: its observed long-stay rate minus its mean predicted risk. A
         positive value means the group's risk is underpredicted. For every
         model we compare two pairs of groups on it: Medicaid minus commercial (private insurance or Blue
-        Cross/Blue Shield), and Black minus White. Medicare, Other Race, and
-        AUC and Brier by group are reported for context only.
+        Cross/Blue Shield), and Black minus White. Medicare and Other Race
+        patients, and AUC and Brier score within each group, are reported for
+        context only (Appendix~\ref{app:groups}).
   \item \textbf{Robustness.} (i) The baseline in cross-validation without the
         three discharge-coded diagnosis features. (ii) The baseline and XGBoost
         refit on 2023 training stays with their chosen settings, recalibrated
         on 2023 recalibration stays, and scored on the 2023 and 2024 test
-        stays; the key number is the change between the two years.
+        stays; the statistic is each metric's change from 2023 to 2024.
 \end{itemize}
 
 \section{Results}
@@ -280,11 +279,7 @@ and isotonic predictions are scored on the same 100{,}000 stays.
   \input{figures/tab_results.tex}
 \end{table}
 
-Unless noted, test results use Platt-recalibrated predictions on the
-100{,}000 test stays, with 95\% bootstrap intervals (paired for differences
-from the baseline). Table~\ref{tab:results} summarizes every model:
-cross-validated scores are for raw predictions, as mean $\pm$ SD over the five
-folds, and precision and recall are in Appendix~\ref{app:threshold}.
+Table~\ref{tab:results} summarizes every model.
 Cross-validated and test AUCs agree to within 0.001, so the cross-validated
 estimates generalized well to unseen data.
 
@@ -346,8 +341,10 @@ group differences.
   \label{fig:fairness}
 \end{figure}
 
-\paragraph{Robustness.}
-We ran two checks of our design choices.
+\noindent
+\begin{minipage}[t]{0.6\linewidth}
+\vspace{0pt}
+\paragraph{Robustness.}\leavevmode
 \begin{itemize}
   \item \textbf{Diagnosis features.} Without the three discharge-coded
         diagnosis features, the baseline's cross-validated AUC drops from 0.773
@@ -355,9 +352,8 @@ We ran two checks of our design choices.
         predicting the base rate for every stay. A large share of the baseline's
         ranking ability therefore comes from a diagnosis that is only approximately
         known at admission.
-  \item \textbf{Change over time.} We trained the baseline and XGBoost on 2023
-        stays only and scored each on the 2023 and 2024 test stays
-        (Figure~\ref{fig:year}, where each value is 2024 minus 2023). XGBoost's
+  \item \textbf{Change over time.} Trained on 2023 stays only
+        (Figure~\ref{fig:year}), XGBoost's
         AUC falls from 0.786 to 0.779, a drop whose interval only just excludes
         zero: a year after training, XGBoost ranks stays slightly but
         detectably worse, so in use it would need periodic retraining. The
@@ -366,14 +362,16 @@ We ran two checks of our design choices.
         changes detectably, so both models stay calibrated a year after
         training.
 \end{itemize}
-
-\begin{figure}[!htbp]
-  \centering
-  \includegraphics[width=\linewidth]{figures/fig_year_check.pdf}
-  \caption{Models trained on 2023 stays only: change in test AUC, Brier score,
-    and overall observed~$-$~predicted from 2023 to 2024 test stays.}
-  \label{fig:year}
-\end{figure}
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.37\linewidth}
+\vspace{0pt}
+\makeatletter\def\@captype{figure}\makeatother % a figure that stays beside the text
+\centering
+\includegraphics[width=\linewidth]{figures/fig_year_check.pdf}
+\caption{Models trained on 2023 stays only: change from 2023 to 2024 test stays.}
+\label{fig:year}
+\end{minipage}
 
 \section{Discussion and limitations}
 \label{sec:discussion}
