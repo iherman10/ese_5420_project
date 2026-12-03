@@ -21,8 +21,8 @@ Writes to `analysis/paper/third_draft/figures/`:
   raw, Platt and isotonic, in percentage points (read off the same curves as the figure).
 - `fig_calibration.pdf`: one panel per model, its raw, Platt and isotonic calibration curves.
 - `fig_fairness.pdf`: every model's two group contrasts with intervals.
-- `tab_robustness.tex`: the 2023-trained models' change from 2023 to 2024 test stays, and
-  the baseline without the diagnosis features (CV).
+- `fig_year_check.pdf`: the 2023-trained baseline's and XGBoost's change in AUC, Brier and
+  overall observed − predicted from 2023 to 2024 test stays, with intervals.
 - `fig_fairness_all.pdf`, `tab_groups.tex` and `tab_threshold.tex` (appendix): every model's
   Platt curves by payer and race, every group's observed − predicted, AUC and Brier, and each
   model's test precision and recall.
@@ -211,6 +211,17 @@ def plot_calibration(test, predictions, path):
     plt.close(fig)
 
 
+def zero_line(ax, label=None):
+    """A solid dark reference line at zero, drawn behind the points; `label` names it above
+    the axes (used in one panel per figure). Call after `set_title`: every panel's title is
+    raised by the same amount, so titles stay level across a figure."""
+    ax.axvline(0, color="0.25", linewidth=1, zorder=0)
+    if label:
+        ax.text(0, 1.03, label, transform=ax.get_xaxis_transform(), ha="center", va="bottom",
+                fontsize=6, color="0.25")
+    ax.set_title(ax.get_title(), pad=13)
+
+
 def plot_contrasts(ax):
     """Every model's two group contrasts (Platt), with 95% bootstrap intervals."""
     contrasts = pd.read_csv(COMPARISON / "fairness_contrasts.csv")
@@ -229,10 +240,9 @@ def plot_contrasts(ax):
             linewidth=1,
             label=contrast.replace("−", "–"),
         )
-    ax.axvline(0, color="0.6", linewidth=0.8, linestyle=":")
     ax.set_yticks(np.arange(len(names)), [label for _, _, label in MODELS])
     ax.invert_yaxis()
-    ax.set_xlabel("Difference in observed − predicted (points)")
+    ax.set_xlabel("$\\Delta$ observed $-$ predicted (percentage points)")
     # Positive: Medicaid (Black) risk is underpredicted relative to commercial (White) risk.
     for x, align, text in [
         (0, "left", "$\\leftarrow$ Medicaid/Black overpredicted"),
@@ -240,6 +250,7 @@ def plot_contrasts(ax):
     ]:
         ax.text(x, -0.36, text, transform=ax.transAxes, ha=align, va="top", fontsize=6)
     ax.set_title("Group contrasts (Platt)")
+    zero_line(ax, "no difference")
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.47), ncol=2, frameon=False,
               handletextpad=0.3, columnspacing=1.0)
     ax.grid(axis="x", color="0.9", linewidth=0.5)
@@ -249,10 +260,11 @@ def plot_contrasts(ax):
 def plot_fairness(path):
     """Every model's two group contrasts (Platt), with 95% bootstrap intervals."""
     style_axes()
-    fig, ax = plt.subplots(figsize=(4.2, 2.7))
+    fig, ax = plt.subplots(figsize=(4.2, 2.95))
     plot_contrasts(ax)
     fig.tight_layout()
-    fig.savefig(path)
+    # The legend sits below the axes, outside what tight_layout fits, so crop to the drawing.
+    fig.savefig(path, bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
 
 
@@ -294,41 +306,57 @@ def change(row, column, scale=1.0, digits=4):
     return f"${signed(v, digits)}$", f"$({signed(lo, digits)}, {signed(hi, digits)})$"
 
 
-def write_robustness_table(path):
-    """2023-trained models: AUC on 2023 and 2024 test stays and the change in AUC and Brier
-    (Platt), with 95% bootstrap intervals. Then the baseline's CV
-    scores without the diagnosis features against the full baseline."""
-    checks = pd.read_csv(COMPARISON / "year_check.csv")
-    checks = checks[checks["version"] == HEADLINE].set_index(["model", "metric"])
-    lines = [
-        r"\begin{tabular}{lcccc}",
-        r"\toprule",
-        r"Model and check & AUC before & AUC after & $\Delta$ AUC & $\Delta$ Brier \\",
-        r"\midrule",
-    ]
-    for name, label in [("Baseline logistic", "Baseline"), ("XGBoost", "XGBoost")]:
-        auc, brier, gap = (checks.loc[(name, metric)] for metric in ["auc", "brier", "gap"])
-        lines.append(
-            f"{label}, 2023 $\\rightarrow$ 2024 & ${auc['2023_only_on_2023']:.3f}$ & "
-            f"${auc['2023_only_on_2024']:.3f}$ & "
-            + " & ".join(" ".join(change(row, "vs_2023", digits=3)) for row in (auc, brier))
-            + r" \\"
-        )
-        # The change in overall calibration gap is reported in the text, not the table.
-        print(f"{label}: change in calibration gap, 2023 -> 2024 (points):",
-              " ".join(change(gap, "vs_2023", scale=100, digits=2)))
+def print_ablation():
+    """The baseline's CV AUC and Brier with and without the diagnosis features, for the text
+    (a CV mean with no interval, so it is not plotted)."""
     full = pd.read_csv(common.RESULTS_DIR / "baseline_logistic" / "cv_scores.csv")
     ablation = pd.read_csv(common.RESULTS_DIR / "diagnosis_ablation" / "cv_scores.csv")
-    d_auc = ablation["auc"].mean() - full["auc"].mean()
-    d_brier = ablation["brier"].mean() - full["brier"].mean()
-    lines += [
-        f"Baseline, no diagnosis (CV) & ${full['auc'].mean():.3f}$ & "
-        f"${ablation['auc'].mean():.3f}$ & ${signed(d_auc, 3)}$ & ${signed(d_brier, 3)}$ \\\\",
-        r"\bottomrule",
-        r"\end{tabular}",
-        "",
-    ]
-    path.write_text("\n".join(lines).replace("\u2212", "-"))
+    print(f"Baseline CV, full -> no diagnosis: AUC {full['auc'].mean():.3f} -> "
+          f"{ablation['auc'].mean():.3f}, Brier {full['brier'].mean():.3f} -> "
+          f"{ablation['brier'].mean():.3f}")
+
+
+def plot_year_check(path):
+    """Forest plot of the 2023-trained baseline's and XGBoost's change in AUC, Brier and
+    overall observed − predicted from 2023 to 2024 test stays (Platt), with 95% bootstrap
+    intervals. Also prints each model's AUC on both years, for the text."""
+    style_axes()
+    checks = pd.read_csv(COMPARISON / "year_check.csv")
+    checks = checks[checks["version"] == HEADLINE].set_index(["model", "metric"])
+    models = [("Baseline logistic", "Baseline"), ("XGBoost", "XGBoost")]
+    color, marker = GROUP_STYLES[0]
+    fig, axes = plt.subplots(1, 3, figsize=(7.0, 1.45), sharey=True)
+    for ax, metric, title, scale, digits, xlabel in [
+        (axes[0], "auc", "$\\Delta$ AUC", 1, 3, "better $\\rightarrow$"),
+        (axes[1], "brier", "$\\Delta$ Brier", 1, 3, "$\\leftarrow$ better"),
+        (axes[2], "gap", "$\\Delta$ observed $-$ predicted", 100, 1, "percentage points"),
+    ]:
+        rows = pd.DataFrame([checks.loc[(name, metric)] for name, _ in models])
+        diff = scale * rows["vs_2023"].astype(float)
+        low = scale * rows["vs_2023_low"].astype(float)
+        high = scale * rows["vs_2023_high"].astype(float)
+        ax.errorbar(diff, np.arange(len(models)), xerr=[diff - low, high - diff], fmt=marker,
+                    color=color, markersize=3.5, capsize=2, linewidth=1)
+        ax.set_title(f"{title}, 2024 $-$ 2023")
+        zero_line(ax, "no change" if ax is axes[0] else None)
+        ax.set_xlabel(xlabel)
+        ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(4))
+        ax.xaxis.set_major_formatter(
+            matplotlib.ticker.FuncFormatter(lambda x, pos, d=digits: signed_tick(x, pos, d))
+        )
+        ax.grid(axis="x", color="0.9", linewidth=0.5)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+    axes[0].set_yticks(np.arange(len(models)), [label for _, label in models])
+    axes[0].set_ylim(len(models) - 0.5, -0.5)
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+    for name, label in models:
+        auc = checks.loc[(name, "auc")]
+        print(f"{label}, 2023-trained AUC: 2023 {auc['2023_only_on_2023']:.3f} -> "
+              f"2024 {auc['2023_only_on_2024']:.3f}; change "
+              + " ".join(change(auc, "vs_2023", digits=3)))
 
 
 def write_group_table(path):
@@ -358,9 +386,9 @@ def write_group_table(path):
     path.write_text("\n".join(lines).replace("\u2212", "-"))
 
 
-def signed_tick(x, _):
+def signed_tick(x, _, digits=3):
     """A tick label with an explicit sign and a true minus, and a bare 0 at zero."""
-    return "0" if abs(x) < 1e-12 else f"{x:+.3f}".replace("-", "\u2212")
+    return "0" if abs(x) < 1e-12 else f"{x:+.{digits}f}".replace("-", "\u2212")
 
 
 def plot_differences(path):
@@ -371,7 +399,7 @@ def plot_differences(path):
     others = [(name, label) for _, name, label in MODELS if name != "Baseline logistic"]
     names = [name for name, _ in others]
     color, marker = GROUP_STYLES[0]
-    fig, axes = plt.subplots(1, 2, figsize=(7.0, 1.5), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 1.65), sharey=True)
     for ax, metric, title, better in [
         (axes[0], "auc", "Test AUC $-$ baseline", "better $\\rightarrow$"),
         (axes[1], "brier", "Test Brier $-$ baseline", "$\\leftarrow$ better"),
@@ -389,8 +417,8 @@ def plot_differences(path):
             capsize=2,
             linewidth=1,
         )
-        ax.axvline(0, color="0.6", linewidth=0.8, linestyle=":")
         ax.set_title(f"{title} (Platt)")
+        zero_line(ax, "no difference" if ax is axes[0] else None)
         ax.set_xlabel(better)
         ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(5))
         ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(signed_tick))
@@ -430,7 +458,8 @@ def main():
     # These need only the saved CSVs.
     OUT_DIR.mkdir(exist_ok=True)
     write_table(OUT_DIR / "tab_results.tex")
-    write_robustness_table(OUT_DIR / "tab_robustness.tex")
+    plot_year_check(OUT_DIR / "fig_year_check.pdf")
+    print_ablation()
     write_group_table(OUT_DIR / "tab_groups.tex")
     write_threshold_table(OUT_DIR / "tab_threshold.tex")
     plot_differences(OUT_DIR / "fig_differences.pdf")

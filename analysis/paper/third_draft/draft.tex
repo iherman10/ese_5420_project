@@ -298,7 +298,8 @@ and calibration, follow the same order.
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/fig_differences.pdf}
-  \caption{Each model's test AUC and Brier score minus the baseline's.}
+  \caption{Each model's test AUC and Brier score minus the baseline's. The solid
+    line marks zero (no difference).}
   \label{fig:differences}
 \end{figure}
 
@@ -315,7 +316,9 @@ calibrated). Isotonic regression, though more flexible, does no better
 \noindent\textcolor{red}{\textbf{TODO:} Table~(largest decile calibration error, points):
 4 models $\times$ raw, Platt, isotonic, from \texttt{figures/tab\_calibration.tex}. Run
 \texttt{make\_figures.py} where \texttt{test\_predictions.parquet} exists, insert the table
-here, and replace the red ``Table~X'' in the paragraph above with its \texttt{\textbackslash ref}.}
+here, and replace the red ``Table~X'' in the paragraph above with its \texttt{\textbackslash ref}.
+Also cite the table in the ``Calibration by group'' paragraph, where the tree's pooled
+recalibration ``fixed its overall calibration'': its Raw and Platt columns are the evidence.}
 
 \begin{figure}[!htbp]
   \centering
@@ -326,9 +329,12 @@ here, and replace the red ``Table~X'' in the paragraph above with its \texttt{\t
 
 \paragraph{Calibration by group.}
 For XGBoost, neither group contrast excludes zero
-(Figure~\ref{fig:fairness}): the Black~$-$~White contrast is $-0.01$ points,
-and the Medicaid~$-$~commercial contrast, $+0.6$ points, sits at the edge of
-detection. The two logistic models look the same.
+(Figure~\ref{fig:fairness}), so we find no evidence that it is calibrated
+differently for Medicaid and commercial patients or for Black and White
+patients. The Black~$-$~White contrast is $-0.01$ points. The
+Medicaid~$-$~commercial contrast is $+0.6$ points, and its interval ($-0.01$
+to $+1.2$) only just includes zero, so a small underprediction for Medicaid
+patients cannot be ruled out. The two logistic models look the same.
 The decision tree does not: even after Platt scaling it underpredicts Medicaid
 and Black patients relative to commercial and White patients, by 1.6 and 1.4
 points, so its pooled recalibration fixed its overall calibration but not these
@@ -337,31 +343,39 @@ group differences.
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.6\linewidth]{figures/fig_fairness.pdf}
-  \caption{Each model's difference in observed~$-$~predicted between payer and race groups.}
+  \caption{Each model's difference in observed~$-$~predicted between payer and race
+    groups. The solid line marks zero (no difference).}
   \label{fig:fairness}
 \end{figure}
 
 \paragraph{Robustness.}
-Removing the three discharge-coded diagnosis features (``after'' in the last
-row of Table~\ref{tab:robustness}) drops the baseline's cross-validated AUC from 0.773 to 0.648, and its Brier score (0.169) barely
-beats the base rate's 0.177. Most of the models'
-ranking ability therefore comes from a diagnosis that is only approximately
-known at admission. In the year check, ``before'' and ``after'' in
-Table~\ref{tab:robustness} are the 2023 and 2024 test stays, and each change is
-2024 minus 2023. Trained on 2023 stays only, XGBoost loses 0.007 AUC from
-2023 to 2024 test stays, an interval that just excludes zero, and the
-baseline's change is a tie; neither Brier score changes detectably. Nor does
-calibration: each model's overall observed~$-$~predicted moves by only $-0.2$ points
-from 2023 to 2024 (baseline $-0.7$ to $+0.2$, XGBoost $-0.7$ to $+0.3$).
+We ran two checks of our design choices.
+\begin{itemize}
+  \item \textbf{Diagnosis features.} Without the three discharge-coded
+        diagnosis features, the baseline's cross-validated AUC drops from 0.773
+        to 0.648, and its Brier score (0.169) barely beats the 0.177 of
+        predicting the base rate for every stay. A large share of the models'
+        ranking ability therefore comes from a diagnosis that is only approximately
+        known at admission.
+  \item \textbf{Change over time.} We trained the baseline and XGBoost on 2023
+        stays only and scored each on the 2023 and 2024 test stays
+        (Figure~\ref{fig:year}, where each value is 2024 minus 2023). XGBoost's
+        AUC falls from 0.786 to 0.779, a drop whose interval only just excludes
+        zero: a year after training, XGBoost ranks stays slightly but
+        detectably worse, so in use it would need periodic retraining. The
+        baseline's fall, from 0.772 to 0.768, is a tie. Neither
+        model's Brier score or overall calibration changes detectably, so a
+        model trained on one year stays calibrated on the next.
+\end{itemize}
 
-\begin{table}[!htbp]
-  \caption{Change in AUC and Brier score under each robustness check.}
-  \label{tab:robustness}
+\begin{figure}[!htbp]
   \centering
-  \footnotesize
-  \setlength{\tabcolsep}{3pt}
-  \input{figures/tab_robustness.tex}
-\end{table}
+  \includegraphics[width=\linewidth]{figures/fig_year_check.pdf}
+  \caption{Models trained on 2023 stays only: change in test AUC, Brier score,
+    and overall observed~$-$~predicted from 2023 to 2024 test stays. The solid line
+    marks zero (no change).}
+  \label{fig:year}
+\end{figure}
 
 \section{Discussion and limitations}
 \label{sec:discussion}
