@@ -272,13 +272,12 @@ and isotonic predictions are scored on the same 100{,}000 stays.
 \label{sec:results}
 
 \begin{table}[htbp]
-  \caption{XGBoost ranks stays best, on cross-validation and on the test set,
-  and removing the diagnosis features costs the baseline 0.125 AUC.
-  Cross-validated AUC on the training set (mean $\pm$ SD over five
-  folds) and test-set results on 100{,}000 stays with 95\% paired bootstrap
-  intervals. Test Brier scores use Platt-recalibrated predictions; predicting
-  the base rate for every stay scores about 0.177. The last row is the
-  diagnosis ablation, in cross-validation only.}
+  \caption{Model performance. Cross-validated AUC and Brier score on the
+  training set (raw predictions, mean $\pm$ SD over five folds), and test-set
+  AUC and Brier score
+  (Platt-recalibrated) on 100{,}000 stays with 95\% bootstrap intervals. The
+  last row, the baseline without the diagnosis features, is cross-validated
+  only.}
   \label{tab:results}
   \centering
   \footnotesize
@@ -286,13 +285,24 @@ and isotonic predictions are scored on the same 100{,}000 stays.
   \input{figures/tab_results.tex}
 \end{table}
 
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig_differences.pdf}
+  \caption{Difference from the baseline on the test set. Each model's test AUC
+  and Brier score (Platt-recalibrated) minus the baseline's, with 95\% paired
+  bootstrap intervals; the dotted line is no difference.}
+  \label{fig:differences}
+\end{figure}
+
 \paragraph{Discrimination.}
 Cross-validated and test AUCs agree to within 0.001 for every model
 (Table~\ref{tab:results}). XGBoost ranks stays best, 0.016 AUC above the
 baseline, and no simpler model ties with it, so by the pre-registered rule it
-is the recommended model. The lasso's gain over the baseline is consistent
-enough that its interval excludes zero, but at 0.0002 AUC it is of no practical
-use. The pruned tree is 0.014 below the baseline. XGBoost's test AUC of 0.789
+is the recommended model (Figure~\ref{fig:differences}). The lasso's gain over
+the baseline is consistent enough that its interval excludes zero, but at
+0.0002 AUC it is of no practical use. The pruned tree is 0.014 below the
+baseline. Brier scores follow the same order: XGBoost improves on the baseline
+by 0.0046, the lasso by 0.00006, and the tree is 0.0017 worse. XGBoost's test AUC of 0.789
 lies between triage-only models (0.754, \citealp{zeleke2023}) and models using
 the full health record (0.80--0.81, \citealp{rajkomar2018}).
 
@@ -307,13 +317,12 @@ every model's AUC by 0.0002--0.0004 through ties.
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/fig_fairness.pdf}
-  \caption{XGBoost is calibrated within every payer and race group, and only
-  the decision tree's contrasts exclude zero. Left and centre: XGBoost's
-  Platt-recalibrated predictions, ten bins at the deciles of predicted risk
-  within each group; the dotted line is perfect calibration. Right: the two
-  pre-registered contrasts for every model, the difference between two groups'
-  calibration gaps (observed rate minus mean predicted risk), with 95\%
-  bootstrap intervals.}
+  \caption{Calibration by group. Left and centre: XGBoost's
+  Platt-recalibrated predictions by payer and by race, ten bins at the
+  deciles of predicted risk within each group; the dotted line is perfect
+  calibration. Right: for every model, the Medicaid~$-$~commercial and
+  Black~$-$~White differences in calibration gap (observed rate minus mean
+  predicted risk), with 95\% bootstrap intervals.}
   \label{fig:fairness}
 \end{figure}
 

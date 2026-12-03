@@ -4,7 +4,8 @@ Reads:
 
 - each model's `cv_scores.csv`, and `results/diagnosis_ablation/cv_scores.csv`
 - the comparison notebook's saved test results in `results/comparison/`: `test_scores.csv`,
-  `fairness_contrasts.csv` and `test_predictions.parquet`
+  `fairness_contrasts.csv` and `test_predictions.parquet` (the table and the forest plot
+  need only the CSVs)
 
 The test set was scored once, in `analysis/comparison.py`. This script only re-plots
 those saved predictions; it fits and predicts nothing. The test labels come from the
@@ -12,9 +13,10 @@ same data, cohort, sample and split steps as every notebook (`analysis/common.py
 
 Writes to `analysis/paper/third_draft/figures/`:
 
-- `tab_results.tex`: CV AUC (mean ± SD over folds), and test AUC, AUC difference from
-  the baseline and Brier with 95% bootstrap intervals, plus the diagnosis ablation's CV
-  row.
+- `tab_results.tex`: CV AUC and Brier (mean ± SD over folds), and test AUC and Brier with 95%
+  bootstrap intervals, plus the diagnosis ablation's CV row.
+- `fig_differences.pdf`: a forest plot of each model's test AUC and Brier minus the
+  baseline's, with 95% paired bootstrap intervals.
 - `fig_fairness.pdf`: XGBoost's Platt-recalibrated calibration curves by payer and by
   race, and every model's two pre-registered contrasts with intervals.
 
@@ -38,6 +40,7 @@ import matplotlib  # noqa: E402
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.ticker  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from sklearn.calibration import calibration_curve  # noqa: E402
@@ -51,9 +54,9 @@ FAIRNESS_MODEL = "XGBoost"  # the recommended model, from the comparison noteboo
 
 # (results folder, name in the comparison results, label in the paper)
 MODELS = [
-    ("baseline_logistic", "Baseline logistic", "Baseline (logistic)"),
-    ("penalized_logistic", "Lasso logistic", "Lasso logistic"),
-    ("decision_tree", "Decision tree", "Decision tree"),
+    ("baseline_logistic", "Baseline logistic", "Baseline"),
+    ("penalized_logistic", "Lasso logistic", "Lasso"),
+    ("decision_tree", "Decision tree", "Tree"),
     ("xgboost", "XGBoost", "XGBoost"),
 ]
 
@@ -73,43 +76,44 @@ def interval(low, high, digits=4):
     return f"$({low:.{digits}f}, {high:.{digits}f})$"
 
 
-def signed_interval(low, high, digits=5):
-    return f"$({low:+.{digits}f}, {high:+.{digits}f})$"
+def mean_sd(values):
+    return f"${values.mean():.4f} \\pm {values.std():.4f}$"
+
+
+def headline_scores():
+    """Each model's test scores for the headline (Platt) version, indexed by model name."""
+    scores = pd.read_csv(COMPARISON / "test_scores.csv")
+    return scores[scores["version"] == HEADLINE].set_index("model")
 
 
 def write_table(path):
-    scores = pd.read_csv(COMPARISON / "test_scores.csv")
-    scores = scores[scores["version"] == HEADLINE].set_index("model")
+    """CV AUC and Brier (mean ± SD over folds), and test AUC and Brier with their 95%
+    bootstrap intervals."""
+    scores = headline_scores()
     lines = [
         r"\begin{tabular}{lcccc}",
         r"\toprule",
-        r"Model & CV AUC & Test AUC & Test AUC $-$ baseline & Test Brier \\",
+        r"Model & CV AUC & CV Brier & Test AUC & Test Brier \\",
         r"\midrule",
     ]
     for folder, name, label in MODELS:
         cv = pd.read_csv(common.RESULTS_DIR / folder / "cv_scores.csv")
         row = scores.loc[name]
-        delta = (
-            "---"
-            if name == "Baseline logistic"
-            else f"${row['auc_vs_baseline']:+.5f}$ "
-            + f"{signed_interval(row['auc_vs_baseline_low'], row['auc_vs_baseline_high'])}"
-        )
         lines.append(
-            f"{label} & ${cv['auc'].mean():.4f} \\pm {cv['auc'].std():.4f}$ & "
-            f"${row['auc']:.4f}$ {interval(row['auc_low'], row['auc_high'])} & {delta} & "
-            f"${row['brier']:.4f}$ \\\\"
+            f"{label} & {mean_sd(cv['auc'])} & {mean_sd(cv['brier'])} & "
+            f"${row['auc']:.4f}$ {interval(row['auc_low'], row['auc_high'])} & "
+            f"${row['brier']:.4f}$ {interval(row['brier_low'], row['brier_high'])} \\\\"
         )
     ablation = pd.read_csv(common.RESULTS_DIR / "diagnosis_ablation" / "cv_scores.csv")
     lines += [
         r"\midrule",
-        f"Baseline, no diagnosis & ${ablation['auc'].mean():.4f} \\pm "
-        f"{ablation['auc'].std():.4f}$ & --- & --- & --- \\\\",
+        f"Baseline, no diagnosis & {mean_sd(ablation['auc'])} & "
+        f"{mean_sd(ablation['brier'])} & --- & --- \\\\",
         r"\bottomrule",
         r"\end{tabular}",
         "",
     ]
-    path.write_text("\n".join(lines).replace("−", "-"))
+    path.write_text("\n".join(lines).replace("\u2212", "-"))
 
 
 def style_axes():
@@ -193,6 +197,52 @@ def plot_fairness(test, predictions, path):
     plt.close(fig)
 
 
+def signed_tick(x, _):
+    """A tick label with an explicit sign and a true minus, and a bare 0 at zero."""
+    return "0" if abs(x) < 1e-12 else f"{x:+.3f}".replace("-", "\u2212")
+
+
+def plot_differences(path):
+    """Forest plot of each model's test AUC and Brier minus the baseline's, with 95%
+    paired bootstrap intervals. Lower Brier is better, so the arrows point opposite ways."""
+    style_axes()
+    scores = headline_scores()
+    others = [(name, label) for _, name, label in MODELS if name != "Baseline logistic"]
+    names = [name for name, _ in others]
+    color, marker = GROUP_STYLES[0]
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 1.5), sharey=True)
+    for ax, metric, title, better in [
+        (axes[0], "auc", "Test AUC $-$ baseline", "better $\\rightarrow$"),
+        (axes[1], "brier", "Test Brier $-$ baseline", "$\\leftarrow$ better"),
+    ]:
+        rows = scores.loc[names]
+        diff = rows[f"{metric}_vs_baseline"]
+        ax.errorbar(
+            diff,
+            np.arange(len(names)),
+            xerr=[diff - rows[f"{metric}_vs_baseline_low"],
+                  rows[f"{metric}_vs_baseline_high"] - diff],
+            fmt=marker,
+            color=color,
+            markersize=3.5,
+            capsize=2,
+            linewidth=1,
+        )
+        ax.axvline(0, color="0.6", linewidth=0.8, linestyle=":")
+        ax.set_title(f"{title} (Platt)")
+        ax.set_xlabel(better)
+        ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(5))
+        ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(signed_tick))
+        ax.grid(axis="x", color="0.9", linewidth=0.5)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+    axes[0].set_yticks(np.arange(len(names)), [label for _, label in others])
+    axes[0].set_ylim(len(names) - 0.5, -0.5)
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+
+
 def print_calibration_errors(test, predictions):
     """Largest |observed − predicted| across the 10 risk deciles, per model and version."""
     rows = []
@@ -209,15 +259,19 @@ def print_calibration_errors(test, predictions):
 
 
 def main():
+    # These need only the saved CSVs.
+    OUT_DIR.mkdir(exist_ok=True)
+    write_table(OUT_DIR / "tab_results.tex")
+    plot_differences(OUT_DIR / "fig_differences.pdf")
+    print(f"Wrote {OUT_DIR / 'tab_results.tex'} and {OUT_DIR / 'fig_differences.pdf'}")
+
+    # These need the saved test predictions as well.
     test = test_labels()
     predictions = pd.read_parquet(COMPARISON / "test_predictions.parquet")
     assert predictions.index.equals(test.index), "Saved test predictions are out of date"
-
-    OUT_DIR.mkdir(exist_ok=True)
-    write_table(OUT_DIR / "tab_results.tex")
     plot_fairness(test, predictions, OUT_DIR / "fig_fairness.pdf")
     print_calibration_errors(test, predictions)
-    print(f"Wrote {OUT_DIR / 'tab_results.tex'} and {OUT_DIR / 'fig_fairness.pdf'}")
+    print(f"Wrote {OUT_DIR / 'fig_fairness.pdf'}")
 
 
 if __name__ == "__main__":
