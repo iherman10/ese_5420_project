@@ -114,7 +114,7 @@ Our contributions are:
         percentage points in every payer and race group after Platt scaling,
         while a pruned decision tree is not, even after recalibration;
   \item a comparison of four models under one protocol on AUC, Brier
-        score and calibration, with paired bootstrap intervals; and
+        score, and calibration, with paired bootstrap intervals; and
   \item two robustness checks: removing the discharge-coded diagnosis
         features, and training on 2023 stays and scoring 2024 stays.
 \end{itemize}
@@ -128,24 +128,25 @@ We use the NYSDOH SPARCS \emph{Hospital Inpatient Discharges
 in all. Each row is one stay; there is no patient identifier, age is given in
 five bands, ZIP code is cut to three digits, and race has four categories, with
 ``Other Race'' including Native American and Asian/Pacific Islander patients.
-We keep emergency, urgent and trauma admissions and drop newborns, records
+We keep emergency, urgent, and trauma admissions and drop newborns, records
 whose facility was blanked for confidentiality, and stays at facilities the
 publisher lists as rehabilitation or life-support facilities \citep{sparcs}. Patients who died stay in. This leaves 3{,}192{,}140 stays.
 
-\paragraph{Outcome, sample and split.}
+\paragraph{Outcome, sample, and split.}
 The outcome is $y = 1$ when the recorded length of stay is 8 days or more,
 that is, discharge at least seven days after admission, matching
 \citet{rajkomar2018}; 23.1\% of stays are long. We draw a random sample of
 500{,}000 stays and split it, stratified on $y$, into training (360{,}000),
-recalibration (40{,}000) and test (100{,}000) sets. The training set is used for
+recalibration (40{,}000), and test (100{,}000) sets. The training set is used for
 fitting and cross-validation, and the recalibration set only for the
 recalibration maps. The test set is used once, at the end. 
 
 \paragraph{Features.}
-Every model uses the same 17 categorical features: age band, gender, race,
-ethnicity, three-digit patient ZIP, primary, secondary and tertiary payers, admission type,
-emergency-department indicator, facility, county, health service area,
-discharge year, and the principal diagnosis category (AHRQ CCSR), major
+Every model uses the same 17 categorical features: age band; gender; race;
+ethnicity; three-digit patient ZIP; primary, secondary, and tertiary payers;
+admission type; emergency-department indicator; facility; county; health
+service area; discharge year; and the principal diagnosis category (AHRQ
+CCSR), major
 diagnostic category, and medical-or-surgical flag. The last three are coded at
 discharge and stand in for the working diagnosis at admission;
 Section~\ref{sec:results} refits the baseline without them to measure how
@@ -174,7 +175,7 @@ to compete with higher-capacity models: on triage data it came within 0.002 AUC 
 regression, a decision tree pruned by cost complexity, and
 gradient-boosted trees (XGBoost); Table~\ref{tab:tuning} gives each
 one's grid and chosen setting. For penalized logistic regression, ridge,
-elastic net and lasso all do best at the weakest penalty ($C = 1$) and tie to
+elastic net, and lasso all do best at the weakest penalty ($C = 1$) and tie to
 four decimal places. We keep the lasso, which is marginally best on CV AUC and
 Brier score and drops about 9\% of the encoded columns. A penalty guards
 against overfitting by shrinking coefficients, but with about 288{,}000 stays
@@ -229,44 +230,42 @@ group.
 
 \paragraph{Validation and metrics.}
 Tuning uses stratified 5-fold cross-validation on the training set with the
-same folds for every model; the encoder and parameter estimates
-are fit on each fold's training part only. We report AUC, the Brier score
-(predicting the base rate for every stay scores about 0.177), and calibration
-curves over ten bins at the deciles of predicted risk. Cross-validated results
-are the mean $\pm$ SD over folds. For context only, we report precision and
-recall when stays are flagged at a risk of 0.2306, the training base rate.
+same folds for every model; the encoder and the model are fit on the training
+folds only. We report AUC, the Brier score, and calibration curves over ten
+bins at the deciles of predicted risk; predicting the training base rate of
+0.2306 for every stay gives a Brier score of about 0.177. Cross-validated
+results are the mean $\pm$ SD over folds. For context only, we report
+precision and recall using a classification threshold equal to the base rate.
 
 \paragraph{Pre-registered test protocol.}
 Before evaluating any model on the test set, we fixed the statistics below
-and how to interpret them. The test set is used once: each model's raw, Platt
+and how to interpret them. The test set is used once: each model's raw, Platt,
 and isotonic predictions are scored on the same 100{,}000 stays.
 \begin{itemize}
-  \item \textbf{Bootstrap.} Resample the test stays with replacement, score
+  \item \textbf{Bootstrap.} We resample the test stays with replacement, score
         every model on the same resample, and repeat 1{,}000 times, as
         \citet{rajkomar2018} do. We report 95\% percentile intervals for AUC,
-        Brier and each model's difference from the baseline; a difference whose
-        interval includes zero is a tie. Group statistics resample within each
-        group.
-  \item \textbf{Recalibrator.} Both maps are reported, and Platt is the
-        headline for precision, recall and fairness. It was chosen because the
-        baseline's and XGBoost's out-of-fold predictions were already
-        calibrated to within 0.6 percentage points in every decile, leaving little for isotonic's
-        flexibility to fix.
+        Brier, and each model's difference from the baseline; a difference whose
+        interval includes zero is a tie. For results by group, each group's stays
+        are resampled separately.
+  \item \textbf{Recalibrator.} Both maps are reported, with Platt as the
+        primary map. The baseline's and XGBoost's out-of-fold predictions were
+        already calibrated to within 0.6 percentage points in every decile, so
+        isotonic's extra flexibility was not needed.
   \item \textbf{Recommended model.} The model with the best test AUC, unless a
-        simpler one (in the order baseline, lasso, tree, XGBoost) ties with it.
-  \item \textbf{Fairness statistic.} For each group, the calibration gap: the
-        observed long-stay rate minus the mean predicted risk, so a positive
-        gap means the group's risk is underpredicted. Groups are primary payer
-        (Medicaid; commercial, meaning private insurance or Blue Cross/Blue
-        Shield; Medicare) and race (White, Black/African American, Other
-        Race). The two confirmatory contrasts are the Medicaid gap minus the
-        commercial gap and the Black gap minus the White gap; AUC and Brier by
-        group are exploratory.
+        simpler one (in order of increasing complexity: baseline, lasso, tree, and
+        XGBoost) ties with it.
+  \item \textbf{Fairness statistic.} A group's calibration gap is its
+        observed long-stay rate minus its mean predicted risk; a positive gap
+        means the group's risk is underpredicted. For every model we compare
+        two pairs of gaps: Medicaid minus commercial (private insurance or Blue
+        Cross/Blue Shield), and Black minus White. Medicare, Other Race, and
+        AUC and Brier by group are reported for context only.
   \item \textbf{Robustness.} (i) The baseline in cross-validation without the
         three discharge-coded diagnosis features. (ii) The baseline and XGBoost
         refit on 2023 training stays with their chosen settings, recalibrated
-        on 2023 recalibration stays, and scored on 2024 test stays; the
-        headline is the change from the 2023 to the 2024 test stays.
+        on 2023 recalibration stays, and scored on the 2023 and 2024 test
+        stays; the key number is the change between the two years.
 \end{itemize}
 
 \section{Results}
@@ -329,7 +328,7 @@ even after Platt scaling it underpredicts Medicaid ($+0.5$ points) and Black
 patients ($+1.0$) and overpredicts commercial ($-1.1$) and White patients
 ($-0.4$), so both contrasts exclude zero ($+1.6$ and $+1.4$ points). Its
 pooled recalibration fixed its overall calibration but not these group gaps.
-As an exploratory result, AUC within groups ranges from 0.73 for Medicare to
+Beyond calibration, AUC within groups ranges from 0.73 for Medicare to
 0.84 for commercial patients: the groups are ranked unequally well even where
 calibration is equal.
 
@@ -384,7 +383,7 @@ group rather than assumed from the overall curve.
   \textbf{AI use statement.} We used Claude (Anthropic), through Claude Code,
   throughout the project: to write and review the analysis code, to draft and
   revise the project notes, and to draft and
-  edit the text of this paper, its tables and its figure. Every analysis
+  edit the text of this paper, its tables, and its figure. Every analysis
   decision was made by the author, and every number in the paper was checked
   against the saved results. The author is responsible for the work and its
   correctness.
