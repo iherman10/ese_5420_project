@@ -274,10 +274,9 @@ and isotonic predictions are scored on the same 100{,}000 stays.
 \begin{table}[htbp]
   \caption{Model performance. Cross-validated AUC and Brier score on the
   training set (raw predictions, mean $\pm$ SD over five folds), and test-set
-  AUC and Brier score
-  (Platt-recalibrated) on 100{,}000 stays with 95\% bootstrap intervals. The
-  last row, the baseline without the diagnosis features, is cross-validated
-  only.}
+  AUC and Brier score (Platt-recalibrated) on 100{,}000 stays with 95\%
+  bootstrap intervals. Precision and recall are in
+  Appendix~\ref{app:threshold}.}
   \label{tab:results}
   \centering
   \footnotesize
@@ -285,7 +284,19 @@ and isotonic predictions are scored on the same 100{,}000 stays.
   \input{figures/tab_results.tex}
 \end{table}
 
-\begin{figure}[htbp]
+Table~\ref{tab:results} summarizes every model. Cross-validated and test AUCs
+agree to within 0.001, so the models did not overfit the training folds.
+
+\paragraph{Discrimination.}
+XGBoost ranks stays best, 0.016 AUC above the baseline, and no simpler model
+ties with it, so by the pre-registered rule it is the recommended model
+(Figure~\ref{fig:differences}). The lasso's gain is real but negligible, and
+the tree ranks worse than the baseline. Brier scores, which reward both ranking
+and calibration, follow the same order. XGBoost's test AUC of 0.789 lies
+between triage-only models (0.754, \citealp{zeleke2023}) and models using the
+full health record (0.80--0.81, \citealp{rajkomar2018}).
+
+\begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/fig_differences.pdf}
   \caption{Difference from the baseline on the test set. Each model's test AUC
@@ -294,62 +305,69 @@ and isotonic predictions are scored on the same 100{,}000 stays.
   \label{fig:differences}
 \end{figure}
 
-\paragraph{Discrimination.}
-Cross-validated and test AUCs agree to within 0.001 for every model
-(Table~\ref{tab:results}). XGBoost ranks stays best, 0.016 AUC above the
-baseline, and no simpler model ties with it, so by the pre-registered rule it
-is the recommended model (Figure~\ref{fig:differences}). The lasso's gain over
-the baseline is consistent enough that its interval excludes zero, but at
-0.0002 AUC it is of no practical use. The pruned tree is 0.014 below the
-baseline. Brier scores follow the same order: XGBoost improves on the baseline
-by 0.0046, the lasso by 0.00006, and the tree is 0.0017 worse. XGBoost's test AUC of 0.789
-lies between triage-only models (0.754, \citealp{zeleke2023}) and models using
-the full health record (0.80--0.81, \citealp{rajkomar2018}).
-
 \paragraph{Calibration overall.}
-On the test set the raw logistic and XGBoost predictions are already
-calibrated: across deciles of predicted risk, observed and predicted rates
-differ by at most 0.9 percentage points. Platt scaling brings every model,
-including the tree (2.6 points raw), to under 0.8 points. Isotonic regression
-is no better: it leaves the baseline 1.6 points off in one decile and lowers
-every model's AUC by 0.0002--0.0004 through ties.
+The raw logistic and XGBoost predictions are already calibrated on the test
+set, and Platt scaling brings every model, including the tree, to within 0.8
+percentage points of the observed rate in every decile
+(Figure~\ref{fig:calibration}). Isotonic regression is no better: it leaves the
+baseline 1.6 points off in one decile and, through ties, lowers every model's
+AUC by up to 0.0004.
 
-\begin{figure}[htbp]
+\begin{figure}[!htbp]
   \centering
-  \includegraphics[width=\linewidth]{figures/fig_fairness.pdf}
-  \caption{Calibration by group. Left and centre: XGBoost's
-  Platt-recalibrated predictions by payer and by race, ten bins at the
-  deciles of predicted risk within each group; the dotted line is perfect
-  calibration. Right: for every model, the Medicaid~$-$~commercial and
-  Black~$-$~White differences in calibration gap (observed rate minus mean
-  predicted risk), with 95\% bootstrap intervals.}
-  \label{fig:fairness}
+  \includegraphics[width=\linewidth]{figures/fig_calibration.pdf}
+  \caption{Calibration on the test set. Each model's raw, Platt, and isotonic
+  predictions, ten bins at the deciles of predicted risk; the dotted line is
+  perfect calibration.}
+  \label{fig:calibration}
 \end{figure}
 
 \paragraph{Calibration by group.}
 For XGBoost, the calibration gap is under 0.4 percentage points in every payer
-and race group, and every interval includes zero; the curves lie on the
-diagonal (Figure~\ref{fig:fairness}). The Medicaid~$-$~commercial contrast is
-$+0.6$ points ($-0.01$ to $+1.2$), a small difference at the edge of
-detection, and the Black~$-$~White contrast is $-0.01$ points ($-0.6$ to
-$+0.6$). The two logistic models look the same. The decision tree does not:
-even after Platt scaling it underpredicts Medicaid ($+0.5$ points) and Black
-patients ($+1.0$) and overpredicts commercial ($-1.1$) and White patients
-($-0.4$), so both contrasts exclude zero ($+1.6$ and $+1.4$ points). Its
-pooled recalibration fixed its overall calibration but not these group gaps.
-Beyond calibration, AUC within groups ranges from 0.73 for Medicare to
-0.84 for commercial patients: the groups are ranked unequally well even where
+and race group, and neither pre-registered contrast excludes zero
+(Figure~\ref{fig:fairness}); the Medicaid~$-$~commercial contrast, $+0.6$
+points, sits at the edge of detection. The two logistic models look the same.
+The decision tree does not: even after Platt scaling it underpredicts Medicaid
+and Black patients relative to commercial and White patients, by 1.6 and 1.4
+points, so its pooled recalibration fixed its overall calibration but not these
+group gaps. Every group's calibration curve, gap, AUC, and Brier score are in
+Appendix~\ref{app:groups}; within-group AUC ranges from 0.73 for Medicare to
+0.84 for commercial patients, so groups are ranked unequally well even where
 calibration is equal.
 
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/fig_fairness.pdf}
+  \caption{Pre-registered fairness contrasts. For every model
+  (Platt-recalibrated), the Medicaid~$-$~commercial and Black~$-$~White
+  differences in calibration gap (observed long-stay rate minus mean predicted
+  risk), with 95\% bootstrap intervals; the dotted line is no difference.}
+  \label{fig:fairness}
+\end{figure}
+
 \paragraph{Robustness.}
-Without the three discharge-coded diagnosis features, the baseline's
-cross-validated AUC falls from 0.773 to 0.648, and its Brier score (0.169)
-barely beats the base rate. Most of the models' ranking ability therefore
-comes from a diagnosis that is only approximately known at admission. Trained
-on 2023 stays only, XGBoost's AUC is 0.007 lower on 2024 test stays than on
-2023 test stays ($-0.013$ to $-0.00002$), and the baseline's 0.004 lower
-($-0.011$ to $+0.003$); Brier scores and calibration gaps do not change
-detectably between years.
+Removing the three discharge-coded diagnosis features drops the baseline's
+cross-validated AUC from 0.773 to 0.648, and its Brier score (0.169) barely
+beats the base rate's 0.177 (Table~\ref{tab:robustness}). Most of the models'
+ranking ability therefore comes from a diagnosis that is only approximately
+known at admission. Trained on 2023 stays only, XGBoost loses 0.007 AUC from
+2023 to 2024 test stays, an interval that just excludes zero, and the
+baseline's change is a tie; neither Brier score changes detectably. Nor does
+calibration: each model's overall calibration gap moves by only $-0.2$ points
+from 2023 to 2024 (baseline $-0.7$ to $+0.2$, XGBoost $-0.7$ to $+0.3$).
+
+\begin{table}[!htbp]
+  \caption{Robustness checks. Top: the baseline and XGBoost trained on 2023
+  stays only (Platt), scored on 2023 (before) and 2024 (after) test stays; each
+  change is 2024 minus 2023, with 95\% bootstrap intervals. Bottom: the baseline
+  in cross-validation with (before) and without (after) the three
+  discharge-coded diagnosis features.}
+  \label{tab:robustness}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \input{figures/tab_robustness.tex}
+\end{table}
 
 \section{Discussion and limitations}
 \label{sec:discussion}
@@ -392,7 +410,7 @@ group rather than assumed from the overall curve.
   \textbf{AI use statement.} We used Claude (Anthropic), through Claude Code,
   throughout the project: to write and review the analysis code, to draft and
   revise the project notes, and to draft and
-  edit the text of this paper, its tables, and its figure. Every analysis
+  edit the text of this paper, its tables, and its figures. Every analysis
   decision was made by the author, and every number in the paper was checked
   against the saved results. The author is responsible for the work and its
   correctness.
@@ -403,7 +421,42 @@ group rather than assumed from the overall curve.
 \bibliographystyle{plainnat}
 \bibliography{references}
 
-% \appendix
-% \section{...}
+\appendix
+
+\section{Calibration by group for every model}
+\label{app:groups}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig_fairness_all.pdf}
+  \caption{Every model's Platt-recalibrated predictions by payer (top) and by
+  race (bottom), ten bins at the deciles of predicted risk within each group;
+  the dotted line is perfect calibration.}
+  \label{fig:fairness-all}
+\end{figure}
+
+\begin{table}[!htbp]
+  \caption{Every group on the test set (Platt). Observed long-stay rate, mean
+  predicted risk, and the calibration gap (observed minus predicted, in
+  percentage points) with its 95\% bootstrap interval; AUC and Brier score
+  within the group are for context only.}
+  \label{tab:groups}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \input{figures/tab_groups.tex}
+\end{table}
+
+\section{Precision and recall}
+\label{app:threshold}
+
+\begin{table}[!htbp]
+  \caption{Test-set precision and recall (Platt-recalibrated) at a threshold
+  equal to the training base rate (0.2306), for context only.}
+  \label{tab:threshold}
+  \centering
+  \footnotesize
+  \input{figures/tab_threshold.tex}
+\end{table}
 
 \end{document}
