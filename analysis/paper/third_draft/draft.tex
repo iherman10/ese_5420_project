@@ -54,9 +54,8 @@ a bootstrap design fixed before the test set was opened.
 XGBoost ranks stays best (AUC 0.789, 95\%
 interval 0.786--0.793; 0.016 above the baseline). After Platt scaling, its
 observed~$-$~predicted rate (the observed long-stay rate minus the mean predicted risk)
-is within 0.4 percentage points of zero in every payer and race group; the
-Medicaid~$-$~commercial difference is $+0.6$ points
-($-0.01$ to $+1.2$) and the Black~$-$~White difference $-0.01$ points
+differs between Medicaid and commercial patients by $+0.6$ percentage points
+($-0.01$ to $+1.2$) and between Black and White patients by $-0.01$ points
 ($-0.6$ to $+0.6$). The decision tree, by contrast, underpredicts Medicaid and
 Black patients by 1.4--1.6 points relative to commercial and White patients
 even after recalibration.
@@ -110,9 +109,10 @@ Our contributions are:
 \begin{itemize}
   \item a calibration-by-group comparison of admission-time LOS models 
         on a 500{,}000-stay random sample of 3.19 million unplanned stays from public SPARCS data;
-  \item evidence that the best model (XGBoost) is calibrated within 0.4
-        percentage points in every payer and race group after Platt scaling,
-        while a pruned decision tree is not, even after recalibration;
+  \item evidence that, after Platt scaling, the best model (XGBoost) shows no
+        detectable calibration difference between Medicaid and commercial or
+        between Black and White patients, while a pruned decision tree
+        underpredicts Medicaid and Black patients even after recalibration;
   \item a comparison of four models under one protocol on AUC, Brier
         score, and calibration, with paired bootstrap intervals; and
   \item two robustness checks: removing the discharge-coded diagnosis
@@ -319,18 +319,14 @@ AUC by up to 0.0004.
 \end{figure}
 
 \paragraph{Calibration by group.}
-For XGBoost, observed~$-$~predicted is within 0.4 percentage points of zero in every
-payer and race group, and neither group contrast excludes zero
-(Figure~\ref{fig:fairness}); the Medicaid~$-$~commercial contrast, $+0.6$
-points, sits at the edge of detection. The two logistic models look the same.
+For XGBoost, neither group contrast excludes zero
+(Figure~\ref{fig:fairness}): the Black~$-$~White contrast is $-0.01$ points,
+and the Medicaid~$-$~commercial contrast, $+0.6$ points, sits at the edge of
+detection. The two logistic models look the same.
 The decision tree does not: even after Platt scaling it underpredicts Medicaid
 and Black patients relative to commercial and White patients, by 1.6 and 1.4
 points, so its pooled recalibration fixed its overall calibration but not these
-group differences. Every group's calibration curve, observed~$-$~predicted, AUC, and
-Brier score are in
-Appendix~\ref{app:groups}; within-group AUC ranges from 0.73 for Medicare to
-0.84 for commercial patients, so groups are ranked unequally well even where
-calibration is equal.
+group differences. 
 
 \begin{figure}[!htbp]
   \centering

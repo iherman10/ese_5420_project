@@ -234,8 +234,14 @@ def plot_contrasts(ax):
     ax.set_yticks(np.arange(len(names)), [label for _, _, label in MODELS])
     ax.invert_yaxis()
     ax.set_xlabel("Difference in observed − predicted (points)")
+    # Positive: Medicaid (Black) risk is underpredicted relative to commercial (White) risk.
+    for x, align, text in [
+        (0, "left", "$\\leftarrow$ Medicaid/Black overpredicted"),
+        (1, "right", "Medicaid/Black underpredicted $\\rightarrow$"),
+    ]:
+        ax.text(x, -0.36, text, transform=ax.transAxes, ha=align, va="top", fontsize=6)
     ax.set_title("Group contrasts (Platt)")
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.25), ncol=2, frameon=False,
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.47), ncol=2, frameon=False,
               handletextpad=0.3, columnspacing=1.0)
     ax.grid(axis="x", color="0.9", linewidth=0.5)
     finish_axes(ax)
@@ -244,7 +250,7 @@ def plot_contrasts(ax):
 def plot_fairness(path):
     """Every model's two group contrasts (Platt), with 95% bootstrap intervals."""
     style_axes()
-    fig, ax = plt.subplots(figsize=(4.2, 2.3))
+    fig, ax = plt.subplots(figsize=(4.2, 2.7))
     plot_contrasts(ax)
     fig.tight_layout()
     fig.savefig(path)
