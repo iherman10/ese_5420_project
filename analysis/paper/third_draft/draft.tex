@@ -229,20 +229,17 @@ group.
 
 \paragraph{Validation and metrics.}
 Tuning uses stratified 5-fold cross-validation on the training set with the
-same folds for every model; the encoder and everything else learned from data
-is fit on each fold's training part only. We report AUC, the Brier score
+same folds for every model; the encoder and parameter estimates
+are fit on each fold's training part only. We report AUC, the Brier score
 (predicting the base rate for every stay scores about 0.177), and calibration
 curves over ten bins at the deciles of predicted risk. Cross-validated results
 are the mean $\pm$ SD over folds. For context only, we report precision and
 recall when stays are flagged at a risk of 0.2306, the training base rate.
 
 \paragraph{Pre-registered test protocol.}
-Before the test set was opened we recorded, in dated notes in the code
-repository,\footnote{Code, notes and saved results:
-\url{https://github.com/iherman10/ese_5420_project}.} every statistic below
-and the rules for interpreting it. The test
-set is then used once: each model's raw, Platt and isotonic predictions are
-scored on the same 100{,}000 stays.
+Before evaluating any model on the test set, we fixed the statistics below
+and how to interpret them. The test set is used once: each model's raw, Platt
+and isotonic predictions are scored on the same 100{,}000 stays.
 \begin{itemize}
   \item \textbf{Bootstrap.} Resample the test stays with replacement, score
         every model on the same resample, and repeat 1{,}000 times, as
