@@ -285,15 +285,15 @@ Unless noted, test results use Platt-recalibrated predictions on the
 from the baseline). Table~\ref{tab:results} summarizes every model:
 cross-validated scores are for raw predictions, as mean $\pm$ SD over the five
 folds, and precision and recall are in Appendix~\ref{app:threshold}.
-Cross-validated and test AUCs agree to within 0.001, so the models did not
-overfit the training folds.
+Cross-validated and test AUCs agree to within 0.001, so the cross-validated
+estimates generalized well to unseen data.
 
 \paragraph{Discrimination.}
 XGBoost ranks stays best, 0.016 AUC above the baseline, and no simpler model
 ties with it, so it is the recommended model
-(Figure~\ref{fig:differences}). The lasso's gain is real but negligible, and
+(Figure~\ref{fig:differences}). The lasso's gain is negligible, and
 the tree ranks worse than the baseline. Brier scores, which reward both ranking
-and calibration, follow the same order. 
+and calibration, follow the same order.
 
 \begin{figure}[!htbp]
   \centering
@@ -303,8 +303,8 @@ and calibration, follow the same order.
 \end{figure}
 
 \paragraph{Calibration overall.}
-The raw logistic and XGBoost predictions are already calibrated on the test
-set, and Platt scaling brings every model, including the tree, to within 0.8
+The raw predictions of both logistic models and XGBoost are already
+calibrated on the test set, and Platt scaling brings every model, including the tree, to within 0.8
 percentage points of the observed rate in every decile
 (Figure~\ref{fig:calibration}, where points on the diagonal are perfectly
 calibrated). Isotonic regression, though more flexible, does no better
@@ -333,11 +333,11 @@ differently for Medicaid and commercial patients or for Black and White
 patients. The Black~$-$~White contrast is $-0.01$ points. The
 Medicaid~$-$~commercial contrast is $+0.6$ points, and its interval ($-0.01$
 to $+1.2$) only just includes zero, so a small underprediction for Medicaid
-patients cannot be ruled out. The two logistic models look the same.
-The decision tree does not: even after Platt scaling it underpredicts Medicaid
+patients cannot be ruled out. Both logistic models give the same result.
+The decision tree does not: even after Platt scaling, it underpredicts Medicaid
 and Black patients relative to commercial and White patients, by 1.6 and 1.4
 points, so its pooled recalibration fixed its overall calibration but not these
-group differences. 
+group differences.
 
 \begin{figure}[!htbp]
   \centering
@@ -352,7 +352,7 @@ We ran two checks of our design choices.
   \item \textbf{Diagnosis features.} Without the three discharge-coded
         diagnosis features, the baseline's cross-validated AUC drops from 0.773
         to 0.648, and its Brier score (0.169) barely beats the 0.177 of
-        predicting the base rate for every stay. A large share of the models'
+        predicting the base rate for every stay. A large share of the baseline's
         ranking ability therefore comes from a diagnosis that is only approximately
         known at admission.
   \item \textbf{Change over time.} We trained the baseline and XGBoost on 2023
@@ -361,9 +361,10 @@ We ran two checks of our design choices.
         AUC falls from 0.786 to 0.779, a drop whose interval only just excludes
         zero: a year after training, XGBoost ranks stays slightly but
         detectably worse, so in use it would need periodic retraining. The
-        baseline's fall, from 0.772 to 0.768, is a tie. Neither
-        model's Brier score or overall calibration changes detectably, so a
-        model trained on one year stays calibrated on the next.
+        baseline's fall, from 0.772 to 0.768, is within noise (its interval
+        includes zero). Neither model's Brier score or overall calibration
+        changes detectably, so both models stay calibrated a year after
+        training.
 \end{itemize}
 
 \begin{figure}[!htbp]
