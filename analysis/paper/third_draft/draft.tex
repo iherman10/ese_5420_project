@@ -376,39 +376,42 @@ group differences.
 \section{Discussion and limitations}
 \label{sec:discussion}
 
-The best model's predictions are as reliable for Medicaid and Black patients
-as for commercially insured and White patients, so a planner adding up its
-risks would not under-plan for either group. That outcome is not automatic:
-the pruned tree, with similar overall calibration after recalibration,
-underpredicts Medicaid and Black patients by 1.4--1.6 points relative to
-commercial and White patients. Overall calibration is therefore no substitute
-for checking each group.
+We find no evidence that the best model, XGBoost, is calibrated differently
+for Medicaid and commercially insured patients or for Black and White
+patients. A hospital using it to estimate long-stay risks for
+resource planning would therefore not meaningfully under-plan for Medicaid or
+Black patients. Not every model passes this check: the pruned tree, despite
+similar overall calibration after Platt scaling, underpredicts Medicaid and
+Black patients by 1.4--1.6 points relative to commercial and White patients.
+So overall calibration is no substitute for checking each group.
 
 \paragraph{Limitations.}
-\emph{Diagnosis.} The principal diagnosis is coded at discharge; for the baseline,
-a model on the day of admission would fall between 0.648 (no diagnosis) and
-0.773 (the final diagnosis), depending on how well the working diagnosis
-matches the final one.
-\emph{Pooled recalibration.} One recalibration map is fit for all patients,
-so it cannot remove a miscalibration specific to one group, as the tree shows; a
-group-specific map could, but would make the group an input to every
-prediction.
-\emph{Power.} The intervals rule out contrasts larger than about 1.2 points
-for payer and 0.6 points for race; smaller differences cannot be excluded.
-\emph{Data.} There is no patient identifier, so repeat admissions are treated
-as independent; payer is recorded at discharge, and uninsured patients are
-sometimes enrolled in Medicaid during a long stay; ``Other Race'' pools
-dissimilar groups; and the results come from one random sample of New York
-stays in 2023--24, without the triage or laboratory data other studies use.
+\begin{itemize}
+  \item \textbf{Diagnosis.} The diagnosis features are coded at discharge, so an
+        admission-day version of the baseline would have a cross-validated AUC
+        between 0.648 (no diagnosis) and 0.773 (the final diagnosis), depending
+        on how well the working diagnosis matches the final one.
+  \item \textbf{Pooled recalibration.} One recalibration map is fit for all
+        patients, so it cannot remove a miscalibration specific to one group,
+        as the tree shows. A separate map for each group might, but we did not
+        test one.
+  \item \textbf{Power.} XGBoost's intervals (Figure~\ref{fig:fairness}) rule out contrasts larger than about 1.2
+        points for payer and 0.6 points for race; smaller differences cannot be
+        excluded.
+  \item \textbf{Data.} There is no patient identifier, so repeat admissions are
+        treated as independent; ``Other Race'' pools dissimilar groups; and the results come from one
+        random sample of New York stays in 2023--24, without the triage or
+        laboratory data that other studies use.
+\end{itemize}
 
 \section{Conclusion}
 \label{sec:conclusion}
 
-On a 500{,}000-stay random sample of 3.19 million unplanned New York admissions, gradient-boosted trees predict
+On a 500{,}000-stay random sample of 3.19 million unplanned New York admissions, gradient-boosted trees (XGBoost) predict
 a stay longer than seven days with a test AUC of 0.789, and after Platt scaling
-their predicted risks are equally calibrated across payers and races, to
-within about a percentage point. A pruned decision tree with similar overall
-calibration is not, which is why calibration should be checked within each
+we find no evidence that their predicted risks are calibrated differently
+across payers or races. A pruned decision tree with similar overall
+calibration underpredicts Medicaid and Black patients, which is why calibration should be checked within each
 group rather than assumed from the overall curve.
 
 \begin{ack}
