@@ -17,6 +17,8 @@ Writes to `analysis/paper/third_draft/figures/`:
   95% bootstrap intervals.
 - `fig_differences.pdf`: a forest plot of each model's test AUC and Brier minus the
   baseline's, with 95% paired bootstrap intervals.
+- `tab_calibration.tex`: each model's largest test-set calibration error across risk deciles,
+  raw, Platt and isotonic, in percentage points (read off the same curves as the figure).
 - `fig_calibration.pdf`: one panel per model, its raw, Platt and isotonic calibration curves.
 - `fig_fairness.pdf`: every model's two group contrasts with intervals.
 - `tab_robustness.tex`: the 2023-trained models' change from 2023 to 2024 test stays, and
@@ -24,9 +26,6 @@ Writes to `analysis/paper/third_draft/figures/`:
 - `fig_fairness_all.pdf`, `tab_groups.tex` and `tab_threshold.tex` (appendix): every model's
   Platt curves by payer and race, every group's observed − predicted, AUC and Brier, and each
   model's test precision and recall.
-
-It also prints each model's largest test-set calibration error across risk deciles,
-raw and recalibrated, for the text.
 
 Run from anywhere in the repo:
 
@@ -405,19 +404,26 @@ def plot_differences(path):
     plt.close(fig)
 
 
-def print_calibration_errors(test, predictions):
-    """Largest |observed − predicted| across the 10 risk deciles, per model and version."""
-    rows = []
-    for _, name, _ in MODELS:
-        row = {"model": name}
+def write_calibration_table(test, predictions, path):
+    """Each model's largest |observed − predicted| across the 10 test-set risk deciles, raw,
+    Platt and isotonic, in percentage points: the farthest point from the diagonal on each
+    curve in `fig_calibration.pdf`."""
+    lines = [
+        r"\begin{tabular}{lccc}",
+        r"\toprule",
+        r"Model & Raw & Platt & Isotonic \\",
+        r"\midrule",
+    ]
+    for _, name, label in MODELS:
+        cells = []
         for version in ["raw", "platt", "isotonic"]:
             observed, predicted = calibration_curve(
                 test["y"], predictions[f"{name}|{version}"], n_bins=10, strategy="quantile"
             )
-            row[version] = np.abs(observed - predicted).max()
-        rows.append(row)
-    print("Largest decile calibration error on the test set:")
-    print(pd.DataFrame(rows).round(4).to_string(index=False))
+            cells.append(f"${100 * np.abs(observed - predicted).max():.1f}$")
+        lines.append(f"{label} & " + " & ".join(cells) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}", ""]
+    path.write_text("\n".join(lines))
 
 
 def main():
@@ -436,7 +442,7 @@ def main():
     assert predictions.index.equals(test.index), "Saved test predictions are out of date"
     plot_calibration(test, predictions, OUT_DIR / "fig_calibration.pdf")
     plot_fairness_all(test, predictions, OUT_DIR / "fig_fairness_all.pdf")
-    print_calibration_errors(test, predictions)
+    write_calibration_table(test, predictions, OUT_DIR / "tab_calibration.tex")
     print(f"Wrote {sorted(p.name for p in OUT_DIR.iterdir())}")
 
 
