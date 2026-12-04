@@ -39,7 +39,8 @@
 An important component of hospital resource planning is anticipating how many admitted
 patients will have a long stay, since hospital beds are a finite resource. Those involved in
 hospital resource planning rely, in part, on models to forecast a patient's length of stay.
-It is important that any model makes calibrated predictions, not only on average, but for different groups of patients. We ask
+It is important that any model makes calibrated predictions, not only on average, 
+but for different groups of patients. We ask
 whether admission-time predictions of a long stay (more than seven days) are equally
 calibrated for Medicaid and commercially insured patients, and for Black and White
 patients. Using New York's public SPARCS discharge records from 2023--2024, we build a
@@ -49,13 +50,15 @@ models and compare their ranking and calibration. We train and tune an unpenaliz
 regression baseline, lasso logistic regression, a pruned decision tree, and
 gradient-boosted trees (XGBoost) via 5-fold cross-validation. Each is recalibrated
 on a held-out set and scored once on 100{,}000 test stays. Model comparisons use
-a bootstrap design fixed before the test set was opened.
+a bootstrap design.
 XGBoost ranks stays best (AUC 0.789, 95\%
 interval 0.786--0.793; 0.016 above the baseline). After Platt scaling, its
 observed~$-$~predicted rate (the observed long-stay rate minus the mean predicted risk)
 differs between Medicaid and commercial patients by $+0.6$ percentage points
 ($-0.01$ to $+1.2$) and between Black and White patients by $-0.01$ points
-($-0.6$ to $+0.6$). The decision tree, by contrast, underpredicts Medicaid and
+($-0.6$ to $+0.6$). Both intervals include zero, so we find no evidence that
+XGBoost underpredicts long stays for Medicaid or Black patients more than for
+commercial or White patients. The decision tree, by contrast, underpredicts Medicaid and
 Black patients by 1.4--1.6 points relative to commercial and White patients
 even after recalibration.
 Two robustness checks test our design choices: whether performance depends on
