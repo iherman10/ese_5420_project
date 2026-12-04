@@ -57,10 +57,10 @@ observed~$-$~predicted rate (the observed long-stay rate minus the mean predicte
 differs between Medicaid and commercial patients by $+0.6$ percentage points
 ($-0.01$ to $+1.2$) and between Black and White patients by $-0.01$ points
 ($-0.6$ to $+0.6$). Both intervals include zero, so we find no evidence that
-XGBoost underpredicts long stays for Medicaid or Black patients more than for
-commercial or White patients. The decision tree, by contrast, underpredicts Medicaid and
-Black patients by 1.4--1.6 points relative to commercial and White patients
-even after recalibration.
+XGBoost is calibrated differently for these groups. The decision tree, by
+contrast, is calibrated differently even after Platt scaling: it underpredicts
+Medicaid and Black patients by 1.4--1.6 points relative to commercial and White
+patients.
 Two robustness checks test our design choices: whether performance depends on
 the year the training stays come from, and how much ranking rests on the
 diagnosis coded at discharge.
