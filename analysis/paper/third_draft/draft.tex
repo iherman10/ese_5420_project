@@ -407,11 +407,11 @@ So overall calibration is no substitute for checking each group.
 \section{Conclusion}
 \label{sec:conclusion}
 
-On a 500{,}000-stay random sample of 3.19 million unplanned New York admissions, gradient-boosted trees (XGBoost) predict
-a stay longer than seven days with a test AUC of 0.789, and after Platt scaling
-we find no evidence that their predicted risks are calibrated differently
+On a 500{,}000-stay random sample of 3.19 million unplanned New York admissions, XGBoost predicts
+a stay longer than seven days with a test AUC of 0.789. After Platt scaling,
+we find no evidence that its predicted risks are calibrated differently
 across payers or races. A pruned decision tree with similar overall
-calibration underpredicts Medicaid and Black patients, which is why calibration should be checked within each
+calibration underpredicts Medicaid and Black patients, so calibration should be checked within each
 group rather than assumed from the overall curve.
 
 \begin{ack}
