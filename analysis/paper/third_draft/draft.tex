@@ -297,23 +297,29 @@ and calibration, follow the same order.
   \label{fig:differences}
 \end{figure}
 
+\noindent
+\begin{minipage}[t]{0.6\linewidth}
+\vspace{0pt}
 \paragraph{Calibration overall.}
 The raw predictions of both logistic models and XGBoost are already
-calibrated on the test set, and Platt scaling brings every model, including the tree, to within 0.8
-percentage points of the observed rate in every decile
+calibrated on the test set, and Platt scaling brings every model, including
+the tree, to within 0.7 percentage points of the observed rate in every decile
 (Figure~\ref{fig:calibration}, where points on the diagonal are perfectly
-calibrated). Isotonic regression, though more flexible, does no better
-(Table~\ref{tab:calibration}), so Platt remains the primary recalibration method.
-
-\begin{table}[!htbp]
-  \caption{Largest test-set calibration error across risk deciles, in percentage
-  points: the farthest point from the diagonal on each curve in
-  Figure~\ref{fig:calibration}.}
-  \label{tab:calibration}
-  \centering
-  \footnotesize
-  \input{figures/tab_calibration.tex}
-\end{table}
+calibrated). Isotonic regression, though more flexible, does no better, and
+for the logistic models does worse (Table~\ref{tab:calibration}), so Platt
+remains the primary recalibration method.
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.37\linewidth}
+\vspace{0pt}
+\makeatletter\def\@captype{table}\makeatother % a table that stays beside the text
+\caption{Largest test-set calibration error across risk deciles (percentage
+  points).}
+\label{tab:calibration}
+\centering
+\footnotesize
+\input{figures/tab_calibration.tex}
+\end{minipage}
 
 \begin{figure}[!htbp]
   \centering
@@ -322,6 +328,7 @@ calibrated). Isotonic regression, though more flexible, does no better
   \label{fig:calibration}
 \end{figure}
 
+\newpage % start the next paragraph below Figure 2, at the top of page 5
 \paragraph{Calibration by group.}
 For XGBoost, neither group contrast excludes zero
 (Figure~\ref{fig:fairness}), so we find no evidence that it is calibrated
