@@ -303,16 +303,17 @@ calibrated on the test set, and Platt scaling brings every model, including the 
 percentage points of the observed rate in every decile
 (Figure~\ref{fig:calibration}, where points on the diagonal are perfectly
 calibrated). Isotonic regression, though more flexible, does no better
-(\textcolor{red}{Table~X}), so Platt remains the primary recalibration method.
+(Table~\ref{tab:calibration}), so Platt remains the primary recalibration method.
 
-% TODO: replace this note with the table once figures/tab_calibration.tex exists
-% (run make_figures.py on the machine that has results/comparison/test_predictions.parquet).
-\noindent\textcolor{red}{\textbf{TODO:} Table~(largest decile calibration error, points):
-4 models $\times$ raw, Platt, isotonic, from \texttt{figures/tab\_calibration.tex}. Run
-\texttt{make\_figures.py} where \texttt{test\_predictions.parquet} exists, insert the table
-here, and replace the red ``Table~X'' in the paragraph above with its \texttt{\textbackslash ref}.
-Also cite the table in the ``Calibration by group'' paragraph, where the tree's pooled
-recalibration ``fixed its overall calibration'': its Raw and Platt columns are the evidence.}
+\begin{table}[!htbp]
+  \caption{Largest test-set calibration error across risk deciles, in percentage
+  points: the farthest point from the diagonal on each curve in
+  Figure~\ref{fig:calibration}.}
+  \label{tab:calibration}
+  \centering
+  \footnotesize
+  \input{figures/tab_calibration.tex}
+\end{table}
 
 \begin{figure}[!htbp]
   \centering
@@ -331,8 +332,8 @@ to $+1.2$) only just includes zero, so a small underprediction for Medicaid
 patients cannot be ruled out. Both logistic models give the same result.
 The decision tree does not: even after Platt scaling, it underpredicts Medicaid
 and Black patients relative to commercial and White patients, by 1.6 and 1.4
-points, so its pooled recalibration fixed its overall calibration but not these
-group differences.
+points, so its pooled recalibration fixed its overall calibration
+(Table~\ref{tab:calibration}) but not these group differences.
 
 \begin{figure}[!htbp]
   \centering
