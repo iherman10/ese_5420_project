@@ -43,8 +43,8 @@ It is important that any model makes calibrated predictions, not only on average
 whether admission-time predictions of a long stay (more than seven days) are equally
 calibrated for Medicaid and commercially insured patients, and for Black and White
 patients. Using New York's public SPARCS discharge records from 2023--2024, we build a
-cohort of 3{,}192{,}140 unplanned admissions, of which 23.1\%
-stay longer than seven days. Using a sample of 500{,}000 stays, we fit several
+cohort of 3{,}192{,}140 unplanned admissions with a long-stay rate of 23.1\%.
+Using a sample of 500{,}000 stays, we fit several
 models and compare their ranking and calibration. We train and tune an unpenalized logistic
 regression baseline, lasso logistic regression, a pruned decision tree, and
 gradient-boosted trees (XGBoost) via 5-fold cross-validation. Each is recalibrated
