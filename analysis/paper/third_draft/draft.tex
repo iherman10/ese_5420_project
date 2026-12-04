@@ -63,8 +63,8 @@ Medicaid and Black patients by 1.4--1.6 points relative to commercial and White
 patients.
 Two robustness checks test our design choices: whether performance depends on
 the year the training stays come from, and how much ranking rests on the
-diagnosis, our richest clinical information but one coded at discharge, so
-including it may overstate what can be predicted at admission.
+diagnosis. The diagnosis is our richest clinical information but is recorded
+at discharge, so including it may overstate what can be predicted at admission.
 Trained on 2023 stays, XGBoost loses under 0.01 AUC on 2024 stays.
 Without the diagnosis, the baseline's AUC falls from 0.773 to
 0.648, which bounds what is achievable at admission.
