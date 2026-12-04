@@ -21,6 +21,10 @@
 % Added for this paper.
 \usepackage{graphicx}       % figures; set widths as a multiple of \linewidth
 
+% The style titles the acknowledgements "Acknowledgments and Disclosure of
+% Funding"; this unfunded course project has nothing to disclose.
+\renewcommand{\acksection}{\section*{Acknowledgments}}
+
 
 \title{Is Admission-Time Risk of a Prolonged Hospital Stay Equally Calibrated Across Payers and Races?}
 
@@ -28,6 +32,9 @@
   Isaac Herman \\
   University of Pennsylvania \\
   \texttt{isaacsh[at]engineering.upenn.edu} \\
+  % Video and code share one line to keep the main text within 6 pages.
+  Video: \href{https://www.youtube.com/watch?v=fPgxebKdQtI}{\texttt{youtu.be/fPgxebKdQtI}} \quad
+  Code: \href{https://github.com/iherman10/ese_5420_project}{\texttt{github.com/iherman10/ese\_5420\_project}} \\
 }
 
 \begin{document}
@@ -426,6 +433,10 @@ calibration underpredicts Medicaid and Black patients, so calibration should be 
 group rather than assumed from the overall curve.
 
 \begin{ack}
+  \textbf{Contributions.} This is a solo project: Isaac Herman did all of the
+  work, including the data preparation, analysis, writing, and video, with help
+  from AI as described below.
+
   \textbf{AI use statement.} We used Claude (Anthropic), through Claude Code,
   throughout the project: to write and review the analysis code, to draft and
   revise the project notes, and to draft and
