@@ -317,6 +317,27 @@ for model in MODELS:
 print(f"Best test AUC: {best}. Recommended: {recommended}")
 
 # %% [markdown]
+# Every model's test AUC minus the recommended model's, with its paired interval, for the
+# paper's appendix.
+
+# %%
+rows = []
+for model in MODELS:
+    diff = boot[f"{model}|{HEADLINE}|auc"] - boot[f"{recommended}|{HEADLINE}|auc"]
+    low, high = interval(diff)
+    rows.append(
+        {
+            "model": model,
+            "auc_vs_recommended": auc[model] - auc[recommended],
+            "auc_vs_recommended_low": low,
+            "auc_vs_recommended_high": high,
+        }
+    )
+auc_vs_recommended = pd.DataFrame(rows)
+auc_vs_recommended.to_csv(OUT_DIR / "auc_vs_recommended.csv", index=False)
+auc_vs_recommended
+
+# %% [markdown]
 # ## Test-set ROC
 #
 # Raw risks; Platt gives the same curves.

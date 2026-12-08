@@ -475,12 +475,6 @@ part in choosing a model.
   \input{figures/tab_comparison.tex}
 \end{table}
 
-\noindent\textcolor{red}{\textbf{TODO (machine with the saved test predictions):}
-the lasso and tree rows of the AUC column (red) are typed in from the printed output
-of \texttt{comparison.ipynb}. Have \texttt{comparison.py} save every model's AUC
-difference from XGBoost, generate the column from it, and delete this note. See
-\texttt{docs/notes/2026-12-08-appendix-changes.md}.}
-
 \FloatBarrier
 \section{Calibration by group}
 \label{app:groups}
@@ -503,11 +497,11 @@ each group (Table~\ref{tab:group-scores}; 95\% intervals of about
 $\pm 0.005$--$0.008$ for AUC and $\pm 0.002$--$0.003$ for Brier), are for context
 only.
 
-Figure~\ref{fig:fairness-all} shows each group's Platt calibration curve, in up
-to ten bins at the deciles of predicted risk within the group (nine for the tree's
-payer groups, whose tied risks merge two deciles); points on the dotted diagonal
-are perfectly calibrated. Gaps of about one point are too small to see at this
-scale.
+Figure~\ref{fig:fairness-all} shows each group's Platt observed~$-$~predicted
+rate, in points, in up to ten bins at the deciles of predicted risk within the
+group (nine for the tree's payer groups, whose tied risks merge two deciles),
+against the bin's mean predicted risk; points on the dotted zero line are
+perfectly calibrated.
 
 \begin{table}[!htbp]
   \caption{Group contrasts in observed~$-$~predicted (points), Platt and isotonic.}
@@ -538,15 +532,8 @@ scale.
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=\linewidth]{figures/fig_fairness_all.pdf}
-  \caption{Platt calibration curves by primary payer (top) and race (bottom).}
+  \caption{Observed~$-$~predicted per risk decile, by primary payer (top) and race (bottom), Platt.}
   \label{fig:fairness-all}
-
-  \smallskip
-  \raggedright\textcolor{red}{\textbf{TODO (machine with the saved test predictions):}
-  redraw Figure~\ref{fig:fairness-all} as observed~$-$~predicted per decile on a
-  shared $\pm 5$-point axis at body-text size, then update its caption and the
-  paragraph that describes it. See
-  \texttt{docs/notes/2026-12-08-appendix-changes.md}.}
 \end{figure}
 
 \FloatBarrier

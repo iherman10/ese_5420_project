@@ -4,8 +4,8 @@ Reads:
 
 - each model's `cv_scores.csv`, and `results/diagnosis_ablation/cv_scores.csv`
 - the comparison notebook's saved test results in `results/comparison/`: `test_scores.csv`,
-  `fairness_contrasts.csv`, `fairness_by_group.csv`, `year_check.csv` and
-  `test_predictions.parquet` (the tables and the forest plot need only the CSVs)
+  `auc_vs_recommended.csv`, `fairness_contrasts.csv`, `fairness_by_group.csv`,
+  `year_check.csv` and `test_predictions.parquet` (the tables and the forest plot need only the CSVs)
 
 The test set was scored once, in `analysis/comparison.py`. This script only re-plots
 those saved predictions; it fits and predicts nothing. The test labels come from the
@@ -27,7 +27,8 @@ Writes to `analysis/paper/final_draft/figures/`:
   and recall at the base-rate threshold), `tab_contrasts.tex` (every model's two group contrasts, Platt and isotonic),
   `tab_groups.tex` (every group's observed − predicted, Platt), `tab_group_scores.tex` (the
   context-only AUC and Brier within each group), `fig_fairness_all.pdf` (every model's Platt
-  curves by payer and race) and `tab_year.tex` (the 2023→2024 check's numbers).
+  observed − predicted per decile, by payer and race) and `tab_year.tex` (the 2023→2024
+  check's numbers).
 
 Run from anywhere in the repo:
 
@@ -92,22 +93,12 @@ def headline_scores():
     return scores[scores["version"] == HEADLINE].set_index("model")
 
 
-# Each simpler model's test AUC minus XGBoost's, with its 95% paired bootstrap interval, as
-# printed by analysis/comparison.ipynb ("Recommended model" cell, XGBoost minus each model,
-# negated here). Not saved to a CSV, so typed in and shown in red in the paper.
-# TODO (needs test_predictions.parquet): have comparison.py save every model's AUC difference
-# from the recommended model, read it here, and drop this constant and the red in the table.
-TYPED_AUC_VS_XGBOOST = {
-    "Lasso logistic": (-0.01574, -0.01703, -0.01440),
-    "Decision tree": (-0.02961, -0.03171, -0.02732),
-}
-
-
 def write_comparison_table(path):
     """Appendix: each model's test AUC minus XGBoost's (Platt; 95% paired bootstrap interval),
     and its test precision and recall at the base-rate threshold."""
     scores = headline_scores()
-    xgb = scores.loc["XGBoost"]
+    diffs = pd.read_csv(COMPARISON / "auc_vs_recommended.csv").set_index("model")
+    assert (diffs.loc[FAIRNESS_MODEL] == 0).all(), "the recommended model is no longer XGBoost"
     lines = [
         r"\begin{tabular}{lccc}",
         r"\toprule",
@@ -118,13 +109,9 @@ def write_comparison_table(path):
         row = scores.loc[name]
         if name == "XGBoost":
             diff = "---"
-        elif name == "Baseline logistic":
-            # Baseline − XGBoost is the negated XGBoost − baseline, whose interval is saved.
-            v, lo, hi = (-xgb[f"auc_vs_baseline{s}"] for s in ["", "_high", "_low"])
-            diff = f"${v:.4f}$ $({lo:.4f}, {hi:.4f})$"
         else:
-            v, lo, hi = TYPED_AUC_VS_XGBOOST[name]
-            diff = r"\textcolor{red}{" + f"${v:.4f}$ $({lo:.4f}, {hi:.4f})$" + "}"
+            v, lo, hi = (diffs.loc[name, f"auc_vs_recommended{s}"] for s in ["", "_low", "_high"])
+            diff = f"${v:.4f}$ $({lo:.4f}, {hi:.4f})$"
         lines.append(f"{label} & {diff} & ${row['precision']:.3f}$ & ${row['recall']:.3f}$ \\\\")
     lines += [r"\bottomrule", r"\end{tabular}", ""]
     path.write_text("\n".join(lines))
@@ -193,18 +180,16 @@ def square_calibration_axes(ax, limit):
     finish_axes(ax)
 
 
-def group_curves(ax, test, risk, column):
-    """Plot one group's calibration curve per group of `column`; return the largest value."""
-    top = 0.0
+def group_gaps(ax, test, risk, column):
+    """Plot each group of `column`'s observed − predicted rate (points) per decile of
+    predicted risk within the group, against mean predicted risk."""
     for (group, levels), (color, marker) in zip(common.GROUPS[column].items(), GROUP_STYLES):
         mask = test[column].isin(levels)
         observed, predicted = calibration_curve(
             test["y"][mask], risk[mask], n_bins=10, strategy="quantile"
         )
-        top = max(top, observed.max(), predicted.max())
-        ax.plot(predicted, observed, color=color, marker=marker, markersize=2.5,
-                linewidth=1, label=short_group(group))
-    return top
+        ax.plot(predicted, 100 * (observed - predicted), color=color, marker=marker,
+                markersize=2.5, linewidth=1, label=short_group(group))
 
 
 def plot_calibration(test, predictions, path):
@@ -293,29 +278,29 @@ def plot_fairness(path):
 
 
 def plot_fairness_all(test, predictions, path):
-    """Appendix: every model's Platt curves, payer and race as rows, models as columns."""
-    # TODO (needs test_predictions.parquet; see docs/notes/2026-12-08-appendix-changes.md):
-    # plot 100 * (observed - predicted) per decile against mean predicted risk on a shared
-    # ~±5-point y-axis with a zero line, so the group gaps are visible, and shrink figsize
-    # to about (5.5, 3.2) so the text prints near body size.
+    """Appendix: every model's Platt observed − predicted per decile, payer and race as rows,
+    models as columns, on a shared ±5-point axis."""
     style_axes()
-    fig, axes = plt.subplots(2, len(MODELS), figsize=(7.0, 3.9), sharex=True, sharey=True)
-    top = 0.0
+    fig, axes = plt.subplots(2, len(MODELS), figsize=(5.5, 3.2), sharex=True, sharey=True)
     for col, (_, name, label) in enumerate(MODELS):
         risk = predictions[f"{name}|{HEADLINE}"]
         for row, (column, title) in enumerate(FEATURES):
             ax = axes[row, col]
-            top = max(top, group_curves(ax, test, risk, column))
-            ax.set_title(f"{label}, {title.lower()}")
-            if col == 0:
-                ax.set_ylabel("Observed rate")
-                ax.legend(loc="upper left", frameon=False, fontsize=6, handlelength=1.2,
-                          borderaxespad=0.1, labelspacing=0.2)
-            if row == 1:
+            ax.axhline(0, color="0.6", linewidth=0.8, linestyle=":")
+            group_gaps(ax, test, risk, column)
+            ax.set_xlim(0, 0.8)
+            ax.set_ylim(-5, 5)
+            ax.grid(color="0.9", linewidth=0.5)
+            finish_axes(ax)
+            if row == 0:
+                ax.set_title(label)
+            else:
                 ax.set_xlabel("Mean predicted risk")
-    limit = np.ceil(top * 1.05 * 10) / 10
-    for ax in axes.flat:
-        square_calibration_axes(ax, limit)
+            if col == 0:
+                ax.set_ylabel(f"{title}\nObs. − pred. (points)")
+            if col == len(MODELS) - 1:
+                ax.legend(loc="upper right", frameon=False, fontsize=6, handlelength=1.2,
+                          borderaxespad=0.1, labelspacing=0.2)
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
