@@ -110,10 +110,10 @@ Our question is whether admission-time predictions of a stay longer than seven
 days are equally calibrated across payers (Medicaid versus commercial
 insurance) and races (Black versus White). A model meant for planning may only
 use what is known at admission, so we exclude fields filled in at discharge,
-which earlier work on the same data used \citep{jain2024}, with one exception:
+which earlier work on SPARCS data used \citep{jain2024}, with one exception:
 we keep the principal diagnosis as a stand-in for the working diagnosis at
-admission. The two differ substantially for about one in eight emergency
-patients \citep{hautz2019}, so we measure how much the model relies on the diagnosis features.
+admission. The two differ substantially for about one in eight patients admitted
+to internal medicine through the emergency department \citep{hautz2019}, so we measure how much the model relies on the diagnosis features.
 
 Our contributions are:
 \begin{itemize}
@@ -140,7 +140,7 @@ five bands, ZIP code is cut to three digits, and race has four categories, with
 ``Other Race'' including Native American and Asian/Pacific Islander patients.
 We keep emergency, urgent, and trauma admissions and drop newborns, records
 whose facility was blanked for confidentiality, and stays at facilities the
-publisher lists as rehabilitation or life-support facilities \citep{sparcs}. Patients who died stay in. This leaves 3{,}192{,}140 stays.
+publisher lists as having mostly rehabilitation or life-support discharges \citep{sparcs}. Patients who died stay in. This leaves 3{,}192{,}140 stays.
 
 \paragraph{Outcome, sample, and split.}
 The outcome is $y = 1$ when the recorded length of stay is 8 days or more,
@@ -178,9 +178,10 @@ predicted probability of a long stay. Hyperparameters are chosen by the highest 
 cross-validated AUC (Section~\ref{sec:setup}), and the chosen model is refit on the whole training set.
 
 \paragraph{Models.}
-The baseline is unpenalized logistic regression, which has been shown
-to compete with higher-capacity models: on triage data it came within 0.002 AUC of gradient boosting
-\citep{zeleke2023}. The other three models are penalized logistic
+The baseline is unpenalized logistic regression, which can compete with
+higher-capacity models: in one emergency-department study using triage
+information, logistic regression came within 0.002 AUC of gradient boosting
+(0.752 vs.\ 0.754) \citep{zeleke2023}. The other three models are penalized logistic
 regression, a decision tree pruned by cost complexity, and
 gradient-boosted trees (XGBoost); Table~\ref{tab:tuning} gives each
 one's grid and chosen setting. For penalized logistic regression, ridge,
