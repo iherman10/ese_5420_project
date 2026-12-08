@@ -20,6 +20,7 @@
 
 % Added for this paper.
 \usepackage{graphicx}       % figures; set widths as a multiple of \linewidth
+\usepackage{placeins}       % \FloatBarrier, used only in the appendix
 
 % The style titles the acknowledgements "Acknowledgments and Disclosure of
 % Funding"; this unfunded course project has nothing to disclose.
@@ -245,7 +246,7 @@ folds only. We report AUC, the Brier score, and calibration curves over ten
 bins at the deciles of predicted risk. Cross-validated results are for raw
 predictions, as the mean $\pm$ SD over the five folds. For context only, we
 report precision and recall at a classification threshold equal to the training
-base rate (Appendix~\ref{app:threshold}).
+base rate (Appendix~\ref{app:comparison}).
 
 \paragraph{Test protocol.}
 Before evaluating any model on the test set, we fixed the statistics below
@@ -267,7 +268,7 @@ and isotonic predictions are scored on the same 100{,}000 stays.
   \item \textbf{Fairness statistic.} For each group, the observed~$-$~predicted
         rate: its observed long-stay rate minus its mean predicted risk. A
         positive value means the group's risk is underpredicted. For every
-        model we compare two pairs of groups on it: Medicaid minus commercial (private insurance or Blue
+        model we compare two pairs of groups on it: by primary payer, Medicaid minus commercial (private insurance or Blue
         Cross/Blue Shield), and Black minus White. Medicare and Other Race
         patients, and AUC and Brier score within each group, are reported for
         context only (Appendix~\ref{app:groups}).
@@ -297,7 +298,7 @@ estimates generalized well to unseen data.
 \paragraph{Discrimination.}
 XGBoost ranks stays best, 0.016 AUC above the baseline, and no simpler model
 ties with it, so it is the recommended model
-(Figure~\ref{fig:differences}). The lasso's gain is negligible, and
+(Figure~\ref{fig:differences}; Appendix~\ref{app:comparison}). The lasso's gain is negligible, and
 the tree ranks worse than the baseline. Brier scores, which reward both ranking
 and calibration, follow the same order.
 
@@ -357,7 +358,7 @@ points, so its pooled recalibration fixed its overall calibration
 \begin{figure}[!htbp]
   \centering
   \includegraphics[width=0.6\linewidth]{figures/fig_fairness.pdf}
-  \caption{Each model's difference in observed~$-$~predicted between payer and race groups.}
+  \caption{Each model's difference in observed~$-$~predicted between payer and race groups (Table~\ref{tab:contrasts}).}
   \label{fig:fairness}
 \end{figure}
 
@@ -373,7 +374,7 @@ points, so its pooled recalibration fixed its overall calibration
         ranking ability therefore comes from a diagnosis that is only approximately
         known at admission.
   \item \textbf{Change over time.} Trained on 2023 stays only
-        (Figure~\ref{fig:year}), XGBoost's
+        (Figure~\ref{fig:year}; Appendix~\ref{app:robustness}), XGBoost's
         AUC falls from 0.786 to 0.779, a drop whose interval only just excludes
         zero: a year after training, XGBoost ranks stays slightly but
         detectably worse, so in use it would need periodic retraining. The
@@ -452,26 +453,73 @@ group rather than assumed from the overall curve.
 \bibliographystyle{plainnat}
 \bibliography{references}
 
+\clearpage
 \appendix
 
-\section{Calibration by group for every model}
-\label{app:groups}
+\section{Model comparison}
+\label{app:comparison}
 
-\begin{figure}[!htbp]
-  \centering
-  \includegraphics[width=\linewidth]{figures/fig_fairness_all.pdf}
-  \caption{Every model's Platt-recalibrated predictions by payer (top) and by
-  race (bottom), ten bins at the deciles of predicted risk within each group;
-  the dotted line is perfect calibration.}
-  \label{fig:fairness-all}
-\end{figure}
+Table~\ref{tab:comparison} gives each simpler model's test AUC minus XGBoost's,
+with its 95\% paired bootstrap interval; none includes zero, so no simpler model
+ties with XGBoost. For context only, it also gives each model's precision (the
+share of flagged stays that are long) and recall (the share of long stays that
+are flagged) when it flags every stay whose Platt-recalibrated risk is at least
+0.2306, the training long-stay rate. This threshold was not tuned, and plays no
+part in choosing a model.
 
 \begin{table}[!htbp]
-  \caption{Payer and race groups on the test set (Platt); other payers (4.6\%
-  of test stays) and Multi-racial patients (1.2\%) are not shown. Observed long-stay rate, mean
-  predicted risk, and observed~$-$~predicted (in percentage points) with its 95\%
-  bootstrap interval; AUC and Brier score
-  within the group are for context only.}
+  \caption{Test AUC minus XGBoost's, and precision and recall at a threshold of 0.2306.}
+  \label{tab:comparison}
+  \centering
+  \footnotesize
+  \input{figures/tab_comparison.tex}
+\end{table}
+
+\noindent\textcolor{red}{\textbf{TODO (machine with the saved test predictions):}
+the lasso and tree rows of the AUC column (red) are typed in from the printed output
+of \texttt{comparison.ipynb}. Have \texttt{comparison.py} save every model's AUC
+difference from XGBoost, generate the column from it, and delete this note. See
+\texttt{docs/notes/2026-12-08-appendix-changes.md}.}
+
+\FloatBarrier
+\section{Calibration by group}
+\label{app:groups}
+
+Results in this section are on the test set, with 95\% bootstrap intervals
+beneath each value. The fairness statistic is each group's observed~$-$~predicted
+rate, in percentage points; a positive value means the group's risk is
+underpredicted. Table~\ref{tab:contrasts} gives the two pre-registered contrasts
+behind Figure~\ref{fig:fairness} for both recalibration methods; a positive
+contrast means Medicaid (Black) patients are underpredicted relative to commercial
+(White) patients. Only the decision tree's contrasts exclude zero, under isotonic
+regression as well as Platt scaling, so neither pooled map removes them.
+
+Table~\ref{tab:groups} gives each group's observed long-stay rate and
+observed~$-$~predicted (Platt), by primary payer and race; other payers (4.6\% of
+test stays) and Multi-racial patients (1.2\%) are not shown. The tree's gaps come
+from underpredicting Medicaid and Black patients and overpredicting commercial and
+White patients. Medicare and Other Race patients, and AUC and Brier score within
+each group (Table~\ref{tab:group-scores}; 95\% intervals of about
+$\pm 0.005$--$0.008$ for AUC and $\pm 0.002$--$0.003$ for Brier), are for context
+only.
+
+Figure~\ref{fig:fairness-all} shows each group's Platt calibration curve, in up
+to ten bins at the deciles of predicted risk within the group (nine for the tree's
+payer groups, whose tied risks merge two deciles); points on the dotted diagonal
+are perfectly calibrated. Gaps of about one point are too small to see at this
+scale.
+
+\begin{table}[!htbp]
+  \caption{Group contrasts in observed~$-$~predicted (points), Platt and isotonic.}
+  \label{tab:contrasts}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \input{figures/tab_contrasts.tex}
+\end{table}
+
+\begin{table}[!htbp]
+  \caption{Observed~$-$~predicted (points) by primary payer and race (Platt).}
   \label{tab:groups}
   \centering
   \footnotesize
@@ -479,16 +527,54 @@ group rather than assumed from the overall curve.
   \input{figures/tab_groups.tex}
 \end{table}
 
-\section{Precision and recall}
-\label{app:threshold}
-
 \begin{table}[!htbp]
-  \caption{Test-set precision and recall (Platt-recalibrated) at a threshold
-  equal to the training base rate (0.2306), for context only.}
-  \label{tab:threshold}
+  \caption{AUC / Brier score within each group (Platt), for context only.}
+  \label{tab:group-scores}
   \centering
   \footnotesize
-  \input{figures/tab_threshold.tex}
+  \input{figures/tab_group_scores.tex}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig_fairness_all.pdf}
+  \caption{Platt calibration curves by primary payer (top) and race (bottom).}
+  \label{fig:fairness-all}
+
+  \smallskip
+  \raggedright\textcolor{red}{\textbf{TODO (machine with the saved test predictions):}
+  redraw Figure~\ref{fig:fairness-all} as observed~$-$~predicted per decile on a
+  shared $\pm 5$-point axis at body-text size, then update its caption and the
+  paragraph that describes it. See
+  \texttt{docs/notes/2026-12-08-appendix-changes.md}.}
+\end{figure}
+
+\FloatBarrier
+\section{Robustness details}
+\label{app:robustness}
+
+Table~\ref{tab:year} gives the numbers behind Figure~\ref{fig:year}: the baseline
+and XGBoost trained on 2023 stays only (Platt), scored on the 2023 and 2024 test
+stays, with 95\% bootstrap intervals beneath each difference. It adds a second
+comparison: on the 2024 test stays, the 2023-only model minus the model trained on
+both years. The second comparison is paired, but it mixes the change between years
+with having about half the training data. The 2023-only models drop the
+discharge-year feature (16 features) and keep the settings chosen in
+Table~\ref{tab:tuning}, which were tuned on training stays from both years: a
+small leak in their favor.
+
+Without the three diagnosis features, the baseline's cross-validated AUC is
+$0.6476 \pm 0.0015$ and its Brier score $0.1686 \pm 0.0003$ (mean $\pm$ SD over
+the five folds), against $0.7734 \pm 0.0017$ and $0.1447 \pm 0.0003$ with them
+(Table~\ref{tab:results}).
+
+\begin{table}[!htbp]
+  \caption{Baseline and XGBoost trained on 2023 stays only (Platt).}
+  \label{tab:year}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \input{figures/tab_year.tex}
 \end{table}
 
 \end{document}

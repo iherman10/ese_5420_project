@@ -23,9 +23,11 @@ Writes to `analysis/paper/final_draft/figures/`:
 - `fig_fairness.pdf`: every model's two group contrasts with intervals.
 - `fig_year_check.pdf`: the 2023-trained baseline's and XGBoost's change in AUC, Brier and
   overall observed − predicted from 2023 to 2024 test stays, with intervals.
-- `fig_fairness_all.pdf`, `tab_groups.tex` and `tab_threshold.tex` (appendix): every model's
-  Platt curves by payer and race, every group's observed − predicted, AUC and Brier, and each
-  model's test precision and recall.
+- Appendix: `tab_comparison.tex` (each model's test AUC minus XGBoost's, and its precision
+  and recall at the base-rate threshold), `tab_contrasts.tex` (every model's two group contrasts, Platt and isotonic),
+  `tab_groups.tex` (every group's observed − predicted, Platt), `tab_group_scores.tex` (the
+  context-only AUC and Brier within each group), `fig_fairness_all.pdf` (every model's Platt
+  curves by payer and race) and `tab_year.tex` (the 2023→2024 check's numbers).
 
 Run from anywhere in the repo:
 
@@ -90,6 +92,44 @@ def headline_scores():
     return scores[scores["version"] == HEADLINE].set_index("model")
 
 
+# Each simpler model's test AUC minus XGBoost's, with its 95% paired bootstrap interval, as
+# printed by analysis/comparison.ipynb ("Recommended model" cell, XGBoost minus each model,
+# negated here). Not saved to a CSV, so typed in and shown in red in the paper.
+# TODO (needs test_predictions.parquet): have comparison.py save every model's AUC difference
+# from the recommended model, read it here, and drop this constant and the red in the table.
+TYPED_AUC_VS_XGBOOST = {
+    "Lasso logistic": (-0.01574, -0.01703, -0.01440),
+    "Decision tree": (-0.02961, -0.03171, -0.02732),
+}
+
+
+def write_comparison_table(path):
+    """Appendix: each model's test AUC minus XGBoost's (Platt; 95% paired bootstrap interval),
+    and its test precision and recall at the base-rate threshold."""
+    scores = headline_scores()
+    xgb = scores.loc["XGBoost"]
+    lines = [
+        r"\begin{tabular}{lccc}",
+        r"\toprule",
+        r"Model & Test AUC $-$ XGBoost & Precision & Recall \\",
+        r"\midrule",
+    ]
+    for _, name, label in MODELS:
+        row = scores.loc[name]
+        if name == "XGBoost":
+            diff = "---"
+        elif name == "Baseline logistic":
+            # Baseline − XGBoost is the negated XGBoost − baseline, whose interval is saved.
+            v, lo, hi = (-xgb[f"auc_vs_baseline{s}"] for s in ["", "_high", "_low"])
+            diff = f"${v:.4f}$ $({lo:.4f}, {hi:.4f})$"
+        else:
+            v, lo, hi = TYPED_AUC_VS_XGBOOST[name]
+            diff = r"\textcolor{red}{" + f"${v:.4f}$ $({lo:.4f}, {hi:.4f})$" + "}"
+        lines.append(f"{label} & {diff} & ${row['precision']:.3f}$ & ${row['recall']:.3f}$ \\\\")
+    lines += [r"\bottomrule", r"\end{tabular}", ""]
+    path.write_text("\n".join(lines))
+
+
 def write_table(path):
     """CV AUC and Brier (mean ± SD over folds), and test AUC and Brier with their 95%
     bootstrap intervals."""
@@ -110,22 +150,6 @@ def write_table(path):
         )
     lines += [r"\bottomrule", r"\end{tabular}", ""]
     path.write_text("\n".join(lines).replace("\u2212", "-"))
-
-
-def write_threshold_table(path):
-    """Appendix: test precision and recall (Platt) at a threshold equal to the base rate."""
-    scores = headline_scores()
-    lines = [
-        r"\begin{tabular}{lcc}",
-        r"\toprule",
-        r"Model & Precision & Recall \\",
-        r"\midrule",
-    ]
-    for _, name, label in MODELS:
-        row = scores.loc[name]
-        lines.append(f"{label} & ${row['precision']:.3f}$ & ${row['recall']:.3f}$ \\\\")
-    lines += [r"\bottomrule", r"\end{tabular}", ""]
-    path.write_text("\n".join(lines))
 
 
 def style_axes():
@@ -270,6 +294,10 @@ def plot_fairness(path):
 
 def plot_fairness_all(test, predictions, path):
     """Appendix: every model's Platt curves, payer and race as rows, models as columns."""
+    # TODO (needs test_predictions.parquet; see docs/notes/2026-12-08-appendix-changes.md):
+    # plot 100 * (observed - predicted) per decile against mean predicted risk on a shared
+    # ~±5-point y-axis with a zero line, so the group gaps are visible, and shrink figsize
+    # to about (5.5, 3.2) so the text prints near body size.
     style_axes()
     fig, axes = plt.subplots(2, len(MODELS), figsize=(7.0, 3.9), sharex=True, sharey=True)
     top = 0.0
@@ -314,6 +342,8 @@ def print_ablation():
     print(f"Baseline CV, full -> no diagnosis: AUC {full['auc'].mean():.3f} -> "
           f"{ablation['auc'].mean():.3f}, Brier {full['brier'].mean():.3f} -> "
           f"{ablation['brier'].mean():.3f}")
+    print(f"No-diagnosis baseline CV (mean ± SD): AUC {mean_sd(ablation['auc'])}, "
+          f"Brier {mean_sd(ablation['brier'])}")
 
 
 def plot_year_check(path):
@@ -361,29 +391,134 @@ def plot_year_check(path):
               + " ".join(change(auc, "vs_2023", digits=3)))
 
 
+def stacked(cells):
+    """Two table rows: each cell's value, then its interval beneath it in small type. A cell is
+    either plain text (left blank on the second row) or a (value, interval) pair."""
+    top = " & ".join(c if isinstance(c, str) else c[0] for c in cells) + r" \\"
+    bottom = " & ".join(
+        "" if isinstance(c, str) else r"{\scriptsize " + c[1] + "}" for c in cells
+    ) + r" \\[2pt]"
+    return [top, bottom]
+
+
+def group_rows():
+    """Each (column, group) in table order: payer groups, then race groups."""
+    return [(column, group) for column, _ in FEATURES for group in common.GROUPS[column]]
+
+
+def stays(n):
+    return f"{int(n):,}".replace(",", "{,}")
+
+
+def write_contrast_table(path):
+    """Appendix: every model's two group contrasts in observed − predicted (percentage points),
+    Platt and isotonic, with 95% bootstrap intervals."""
+    contrasts = pd.read_csv(COMPARISON / "fairness_contrasts.csv")
+    contrasts = contrasts.set_index(["model", "version", "contrast"])
+    lines = [
+        r"\begin{tabular}{lcccc}",
+        r"\toprule",
+        r" & \multicolumn{2}{c}{Platt} & \multicolumn{2}{c}{Isotonic} \\",
+        r"\cmidrule(lr){2-3} \cmidrule(lr){4-5}",
+        r"Model & Medicaid $-$ commercial & Black $-$ White & Medicaid $-$ commercial"
+        r" & Black $-$ White \\",
+        r"\midrule",
+    ]
+    for _, name, label in MODELS:
+        cells = [label]
+        for version in ["platt", "isotonic"]:
+            for contrast in CONTRAST_STYLES:
+                row = contrasts.loc[(name, version, contrast)]
+                values = pd.Series({"c": row["difference"], "c_low": row["low"],
+                                    "c_high": row["high"]})
+                cells.append(change(values, "c", scale=100, digits=2))
+        lines += stacked(cells)
+    lines += [r"\bottomrule", r"\end{tabular}", ""]
+    path.write_text("\n".join(lines).replace("\u2212", "-"))
+
+
 def write_group_table(path):
-    """Appendix: every group's stays, observed rate, observed − predicted with its interval, and
-    the context-only AUC and Brier (Platt)."""
+    """Appendix: every group's stays, observed long-stay rate (%), and each model's observed −
+    predicted (percentage points) with its 95% bootstrap interval (Platt)."""
+    groups = pd.read_csv(COMPARISON / "fairness_by_group.csv")
+    groups = groups[groups["version"] == HEADLINE].set_index(["model", "group"])
+    first_model = MODELS[0][1]
+    lines = [
+        r"\begin{tabular}{lrc" + "c" * len(MODELS) + "}",
+        r"\toprule",
+        r" & & & \multicolumn{" + str(len(MODELS)) + r"}{c}{Observed $-$ predicted (points)} \\",
+        r"\cmidrule(lr){4-" + str(3 + len(MODELS)) + "}",
+        r"Group & Stays & Observed (\%) & " + " & ".join(label for _, _, label in MODELS) + r" \\",
+        r"\midrule",
+    ]
+    previous = None
+    for column, group in group_rows():
+        if previous is not None and column != previous:
+            lines.append(r"\midrule")
+        previous = column
+        base = groups.loc[(first_model, group)]
+        cells = [short_group(group), stays(base["stays"]), f"${100 * base['observed']:.1f}$"]
+        for _, name, _ in MODELS:
+            cells.append(change(groups.loc[(name, group)], "gap", scale=100, digits=2))
+        lines += stacked(cells)
+    lines += [r"\bottomrule", r"\end{tabular}", ""]
+    path.write_text("\n".join(lines).replace("\u2212", "-"))
+
+
+def write_group_scores_table(path):
+    """Appendix: the context-only AUC and Brier within each group (Platt). Prints the range of
+    their 95% interval half-widths, for the caption."""
     groups = pd.read_csv(COMPARISON / "fairness_by_group.csv")
     groups = groups[groups["version"] == HEADLINE].set_index(["model", "group"])
     lines = [
-        r"\begin{tabular}{llrccccc}",
+        r"\begin{tabular}{l" + "c" * len(MODELS) + "}",
         r"\toprule",
-        r"Model & Group & Stays & Observed & Predicted & Obs.\ $-$ pred.\ (points) & AUC & Brier \\",
+        r"Group & " + " & ".join(label for _, _, label in MODELS) + r" \\",
+        r"\midrule",
     ]
-    for _, name, label in MODELS:
+    previous = None
+    for column, group in group_rows():
+        if previous is not None and column != previous:
+            lines.append(r"\midrule")
+        previous = column
+        cells = [short_group(group)]
+        for _, name, _ in MODELS:
+            row = groups.loc[(name, group)]
+            cells.append(f"${row['exploratory_auc']:.3f}$ / ${row['exploratory_brier']:.3f}$")
+        lines.append(" & ".join(cells) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}", ""]
+    path.write_text("\n".join(lines))
+    for metric in ["auc", "brier"]:
+        half = (groups[f"exploratory_{metric}_high"] - groups[f"exploratory_{metric}_low"]) / 2
+        print(f"Group {metric} 95% half-widths: {half.min():.4f} to {half.max():.4f}")
+
+
+def write_year_table(path):
+    """Appendix: the 2023-trained baseline's and XGBoost's AUC, Brier and overall observed −
+    predicted (Platt) on 2023 and 2024 test stays; the change from 2023 to 2024; and the
+    2023-trained model minus the full model on 2024 test stays, with 95% bootstrap intervals."""
+    checks = pd.read_csv(COMPARISON / "year_check.csv")
+    checks = checks[checks["version"] == HEADLINE].set_index(["model", "metric"])
+    lines = [
+        r"\begin{tabular}{llcccc}",
+        r"\toprule",
+        r"Model & Metric & On 2023 & On 2024 & 2024 $-$ 2023 & 2023-only $-$ full, on 2024 \\",
+    ]
+    for name, label in [("Baseline logistic", "Baseline"), ("XGBoost", "XGBoost")]:
         lines.append(r"\midrule")
-        for i, (column, _) in enumerate(FEATURES):
-            for group in common.GROUPS[column]:
-                row = groups.loc[(name, group)]
-                first = i == 0 and group == next(iter(common.GROUPS[column]))
-                stays = f"{int(row['stays']):,}".replace(",", "{,}")
-                lines.append(
-                    f"{label if first else ''} & {short_group(group)} & {stays} & "
-                    f"${row['observed']:.3f}$ & ${row['predicted']:.3f}$ & "
-                    f"{' '.join(change(row, 'gap', scale=100, digits=2))} & "
-                    f"${row['exploratory_auc']:.3f}$ & ${row['exploratory_brier']:.3f}$ \\\\"
-                )
+        for metric, metric_label, scale, digits in [
+            ("auc", "AUC", 1, 4),
+            ("brier", "Brier", 1, 4),
+            ("gap", r"Obs.\ $-$ pred.\ (points)", 100, 2),
+        ]:
+            row = checks.loc[(name, metric)]
+            fmt = (lambda v: f"${signed(scale * v, digits)}$") if metric == "gap" else (
+                lambda v: f"${v:.{digits}f}$")
+            cells = [label if metric == "auc" else "", metric_label,
+                     fmt(row["2023_only_on_2023"]), fmt(row["2023_only_on_2024"]),
+                     change(row, "vs_2023", scale=scale, digits=digits),
+                     change(row, "vs_full", scale=scale, digits=digits)]
+            lines += stacked(cells)
     lines += [r"\bottomrule", r"\end{tabular}", ""]
     path.write_text("\n".join(lines).replace("\u2212", "-"))
 
@@ -462,12 +597,19 @@ def main():
     write_table(OUT_DIR / "tab_results.tex")
     plot_year_check(OUT_DIR / "fig_year_check.pdf")
     print_ablation()
+    write_comparison_table(OUT_DIR / "tab_comparison.tex")
+    write_contrast_table(OUT_DIR / "tab_contrasts.tex")
     write_group_table(OUT_DIR / "tab_groups.tex")
-    write_threshold_table(OUT_DIR / "tab_threshold.tex")
+    write_group_scores_table(OUT_DIR / "tab_group_scores.tex")
+    write_year_table(OUT_DIR / "tab_year.tex")
     plot_differences(OUT_DIR / "fig_differences.pdf")
     plot_fairness(OUT_DIR / "fig_fairness.pdf")
 
-    # These need the saved test predictions as well.
+    # These need the saved test predictions as well, which only some machines have.
+    if not (COMPARISON / "test_predictions.parquet").exists():
+        print("No saved test predictions: kept the existing fig_calibration.pdf, "
+              "fig_fairness_all.pdf and tab_calibration.tex")
+        return
     test = test_labels()
     predictions = pd.read_parquet(COMPARISON / "test_predictions.parquet")
     assert predictions.index.equals(test.index), "Saved test predictions are out of date"
