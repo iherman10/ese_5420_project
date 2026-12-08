@@ -188,7 +188,7 @@ elastic net, and lasso all do best at the weakest penalty ($C = 1$) and tie to
 four decimal places. We keep the lasso, which is marginally best on CV AUC and
 Brier score and drops about 9\% of the encoded columns. A penalty guards
 against overfitting by shrinking coefficients, but with about 288{,}000 stays
-per fold and at most 632 columns, the unpenalized fit is already stable, so
+per fold and about 600 columns, the unpenalized fit is already stable, so
 there is little overfitting for a penalty to prevent. For XGBoost, leaf weight
 and share sit at the low end of the grid, but all 12 settings lie within
 0.0023 of each other in CV AUC, so we did not extend the grid.
@@ -315,9 +315,10 @@ The raw predictions of both logistic models and XGBoost are already
 calibrated on the test set, and Platt scaling brings every model, including
 the tree, to within 0.7 percentage points of the observed rate in every decile
 (Figure~\ref{fig:calibration}, where points on the diagonal are perfectly
-calibrated). Isotonic regression, though more flexible, does no better, and
-for the logistic models does worse (Table~\ref{tab:calibration}), so Platt
-remains the primary recalibration method.
+calibrated). Isotonic regression, though more flexible, does no better
+overall: its largest decile error is larger than Platt's for both logistic
+models and XGBoost and 0.1 points smaller for the tree
+(Table~\ref{tab:calibration}), so Platt remains the primary recalibration method.
 \end{minipage}%
 \hfill
 \begin{minipage}[t]{0.37\linewidth}
@@ -466,7 +467,8 @@ group rather than assumed from the overall curve.
 \end{figure}
 
 \begin{table}[!htbp]
-  \caption{Every group on the test set (Platt). Observed long-stay rate, mean
+  \caption{Payer and race groups on the test set (Platt); other payers (4.6\%
+  of test stays) and Multi-racial patients (1.2\%) are not shown. Observed long-stay rate, mean
   predicted risk, and observed~$-$~predicted (in percentage points) with its 95\%
   bootstrap interval; AUC and Brier score
   within the group are for context only.}
