@@ -1,11 +1,11 @@
 # Build settings for the paper. Run from the draft folder:
-#   latexmk -r template/latexmkrc        (build draft.pdf)
+#   latexmk -r template/latexmkrc        (build paper.pdf)
 #   latexmk -r template/latexmkrc -c     (remove build files)
 $pdf_mode = 1;
-@default_files = ('draft.tex');
-$out_dir = '.';                 # draft.pdf lands next to draft.tex
+@default_files = ('paper.tex');
+$out_dir = '.';                 # paper.pdf lands next to paper.tex
 $aux_dir = 'template/build';    # everything else goes here (gitignored)
-# Let draft.tex find neurips_2026.sty and references.bib in template/.
+# Let paper.tex find neurips_2026.sty and references.bib in template/.
 ensure_path('TEXINPUTS', './template//');
 ensure_path('BIBINPUTS', './template//');
 # Stop on errors instead of waiting for input at the terminal.
